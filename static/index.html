@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CellGemma · Complete Perturbation Playground</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body data-persona="explorer" data-cb="default">
+  <div class="app-shell">
+    <!-- Toast Region (Non-blocking feedback) -->
+    <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+
+    <!-- 2-Row Responsive Header -->
+    <header class="topbar">
+      <div class="topbar-row1">
+        <div class="brand">
+          <div class="brand-badge" aria-hidden="true">CG</div>
+          <div>
+            <div class="brand-title">CellGemma Playground <span class="tag">E4B</span></div>
+            <div class="brand-sub">Two-Stage Single-Cell Perturbation Studio · Human &amp; Mouse Ortholog Workbench</div>
+          </div>
+        </div>
+
+        <div class="persona-switch" id="persona-switch" role="tablist" aria-label="Experience mode">
+          <button type="button" class="persona-btn active" role="tab" aria-selected="true" data-persona="explorer">Explorer</button>
+          <button type="button" class="persona-btn" role="tab" aria-selected="false" data-persona="biologist">Biologist</button>
+          <button type="button" class="persona-btn" role="tab" aria-selected="false" data-persona="researcher">Researcher</button>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="cb-toggle-btn" aria-pressed="false" title="Switch to colorblind-safe Blue/Orange palette">
+            CB Palette: Off
+          </button>
+          <button type="button" class="btn btn-ghost" id="backend-pill" title="Configure Local GPU or Remote Server">
+            <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+            <span id="backend-label">Checking...</span>
+          </button>
+          <button type="button" class="btn btn-primary" id="run-btn">▶ Run CellGemma</button>
+          <button type="button" class="btn btn-danger hidden" id="stop-btn">■ Stop</button>
+        </div>
+      </div>
+
+      <nav class="preset-bar" id="preset-bar" aria-label="Curated perturbation presets"></nav>
+    </header>
+
+    <!-- Main 3-Column Workbench -->
+    <main class="workspace">
+      <!-- Left Column: Experiment Builder -->
+      <aside class="panel panel-left" aria-label="Experiment configuration">
+        <div class="panel-header">
+          <h2>Experiment Setup</h2>
+          <button type="button" class="btn-link" id="preview-prompt-btn">Inspect Prompt</button>
+        </div>
+
+        <div class="field-group">
+          <label for="dataset-select" id="dataset-label">Cell Context &amp; Assay</label>
+          <select id="dataset-select" class="input"></select>
+          <div class="helper-text" id="dataset-meta"></div>
+          <div class="compat-banner hidden" id="compat-banner" role="note"></div>
+        </div>
+
+        <div class="field-group only-bio-res">
+          <div class="row-between">
+            <label>Species &amp; Gene Nomenclature</label>
+            <div class="segmented" id="species-toggle" role="group" aria-label="Species selector">
+              <button type="button" class="seg-btn active" aria-pressed="true" data-species="human">Human (HGNC)</button>
+              <button type="button" class="seg-btn" aria-pressed="false" data-species="mouse">Mouse (MGI→HGNC)</button>
+            </div>
+          </div>
+          <div id="mouse-caveat-banner" class="caveat-banner hidden">
+            <strong>Mouse Ortholog Mode:</strong> Translates mouse MGI symbols (e.g. <code>Trp53 → TP53</code>) via the official 18,781-gene table and shows mouse names alongside human predictions. Pretrained decoders are human-calibrated — use for exploratory hypotheses or train a custom mouse decoder in <em>Researcher Lab</em>.
+          </div>
+        </div>
+
+        <div class="field-group">
+          <div class="row-between">
+            <label>Perturbation Stack</label>
+            <div class="row-gap">
+              <button type="button" class="btn-mini only-bio-res hidden" id="dose-sweep-btn" title="Run 5 concentrations (0.05 to 5 uM) sequentially">Dose Sweep</button>
+              <button type="button" class="btn-mini" id="add-pert-btn">+ Add Combo</button>
+            </div>
+          </div>
+          <div id="pert-list" class="pert-list"></div>
+        </div>
+
+        <div class="field-group">
+          <div class="row-between">
+            <label>Baseline Control Cell</label>
+            <div class="segmented" id="cell-source-toggle" role="group" aria-label="Control cell source">
+              <button type="button" class="seg-btn active" aria-pressed="true" data-source="sample">Sample Cell</button>
+              <button type="button" class="seg-btn" aria-pressed="false" data-source="custom">Upload / Matrix</button>
+            </div>
+          </div>
+
+          <div id="sample-cell-box">
+            <div class="row-between">
+              <span class="mono-sm" id="cell-idx-label">Cell #0</span>
+              <span class="mono-sm muted" id="cell-expressed-label">— genes</span>
+            </div>
+            <input type="range" id="cell-idx-slider" min="0" max="99" value="0" class="slider" aria-label="Sample cell index" />
+            <div class="helper-text" id="cell-source-note"></div>
+          </div>
+
+          <div id="custom-cell-box" class="hidden">
+            <div class="row-between">
+              <input type="file" id="custom-cell-file" accept=".csv,.tsv,.txt,.json" class="file-input" aria-label="Upload control cell CSV, TSV, or JSON" />
+              <button type="button" class="btn-mini only-bio-res" id="load-mouse-sample-btn" title="Load a realistic MGI-symbol mouse sample cell">Sample Mouse Cell</button>
+            </div>
+            <textarea id="custom-cell-text" class="textarea" rows="4" aria-label="Custom cell expression text" placeholder="Paste 2-col CSV (gene,val), multi-cell matrix CSV/TSV, or JSON {&quot;Trp53&quot;: 120, ...}"></textarea>
+            <div class="row-between">
+              <label class="checkbox-row">
+                <input type="checkbox" id="custom-raw-counts" />
+                <span>Raw counts (norm + log1p)</span>
+              </label>
+              <select id="custom-agg-select" class="input input-sm" style="width:110px" aria-label="Matrix pseudobulk aggregation">
+                <option value="sum">Sum cells</option>
+                <option value="mean">Mean cells</option>
+              </select>
+            </div>
+            <div class="helper-text" id="custom-cell-status" aria-live="polite">No custom cell loaded.</div>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <div class="row-between">
+            <label for="max-tokens-slider" id="output-length-label">Prediction Detail (Tokens)</label>
+            <div class="quick-pills">
+              <button type="button" class="pill-xs" data-tokens="180">Fast (180)</button>
+              <button type="button" class="pill-xs" data-tokens="512">Detailed (512)</button>
+              <button type="button" class="pill-xs only-bio-res" data-tokens="8192">Full (8192)</button>
+            </div>
+          </div>
+          <div class="row-between">
+            <input type="range" id="max-tokens-slider" min="32" max="8192" step="32" value="180" class="slider" />
+            <span class="mono-sm" id="max-tokens-val">180</span>
+          </div>
+
+          <div class="only-bio-res">
+            <div class="row-between mt-8">
+              <label for="temp-slider">Temperature</label>
+              <span class="mono-sm" id="temp-val">0.0 (Greedy)</span>
+            </div>
+            <input type="range" id="temp-slider" min="0" max="1.5" step="0.1" value="0.0" class="slider" />
+          </div>
+
+          <div class="only-res grid-4 mt-8">
+            <div>
+              <label for="seed-input">Seed</label>
+              <input type="number" id="seed-input" class="input input-sm" placeholder="auto" />
+            </div>
+            <div>
+              <label for="top-p-input">Top-p</label>
+              <input type="number" id="top-p-input" class="input input-sm" value="1.0" step="0.05" min="0.1" max="1.0" />
+            </div>
+            <div>
+              <label for="top-k-input">Top-k</label>
+              <input type="number" id="top-k-input" class="input input-sm" value="50" step="5" min="1" max="500" />
+            </div>
+            <div>
+              <label for="rep-pen-input">Rep Pen</label>
+              <input type="number" id="rep-pen-input" class="input input-sm" value="1.0" step="0.05" min="1.0" max="1.5" />
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Column: Verdict + Interactive Visual Canvas + Telemetry -->
+      <section class="panel panel-center" aria-label="Simulation stage">
+        <div class="verdict-card" id="verdict-card">
+          <div class="row-between">
+            <span class="badge" id="verdict-badge">READY</span>
+            <span class="mono-sm muted" id="verdict-timing"></span>
+          </div>
+          <div class="verdict-headline" id="verdict-headline" aria-live="polite">Choose a preset or configure a perturbation and click ▶ Run CellGemma</div>
+          <div class="verdict-summary" id="verdict-summary">CellGemma predicts which genes turn up or down in response to a drug, gene knockout, cytokine, or clinical therapy.</div>
+          <div class="pathway-strip" id="pathway-strip"></div>
+        </div>
+
+        <div class="row-between">
+          <div class="segmented" id="canvas-tab-switch" role="tablist" aria-label="Canvas visualization mode">
+            <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-ctab="cellmap">Cell Compartment Map</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-ctab="structure">3D Input / Network</button>
+            <button type="button" class="seg-btn only-bio-res" role="tab" aria-selected="false" data-ctab="scatter">Scatter &amp; Decomposition</button>
+          </div>
+          <div class="stats-inline" id="viz-stats"></div>
+        </div>
+
+        <div class="canvas-card">
+          <canvas id="viz-canvas" role="img" aria-label="Interactive cell compartment and molecular visualization"></canvas>
+          <div class="stream-overlay" id="stream-overlay">
+            <span class="badge" id="phase-badge">IDLE</span>
+            <span id="stream-status-text" aria-live="polite">Ready to run on local or remote GPU. Click any gene dot in Cell Map to inspect it.</span>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-label">Genes Turned Up (+)</div>
+            <div class="metric-val up" id="metric-up">—</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Genes Turned Down (-)</div>
+            <div class="metric-val down" id="metric-down">—</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Speed / Elapsed</div>
+            <div class="metric-val" id="metric-speed">—</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Nuc / Cyto / Surf</div>
+            <div class="metric-val" id="metric-comp">—</div>
+          </div>
+        </div>
+
+        <div class="token-ticker-box only-bio-res">
+          <div class="row-between">
+            <span class="label-sm">Live Stage 1 Residual Tokens</span>
+            <button type="button" class="btn-link" id="view-prompt-btn">View Full Prompt &amp; Output</button>
+          </div>
+          <div class="token-stream" id="token-stream">Awaiting prediction...</div>
+        </div>
+      </section>
+
+      <!-- Right Column: Tabbed Results, A/B Comparison, & Researcher Lab -->
+      <section class="panel panel-right" aria-label="Results and analysis">
+        <div class="panel-header">
+          <div class="segmented" id="right-tab-switch" role="tablist" aria-label="Analysis tabs">
+            <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-rtab="predictions">Predictions</button>
+            <button type="button" class="seg-btn only-bio-res" role="tab" aria-selected="false" data-rtab="compare">Compare A vs B</button>
+            <button type="button" class="seg-btn only-bio-res" role="tab" aria-selected="false" data-rtab="lab">Researcher Lab</button>
+          </div>
+          <div class="row-gap">
+            <button type="button" class="btn-mini only-bio-res" id="pin-a-btn" disabled title="Pin current run as Condition A">Pin A</button>
+            <button type="button" class="btn-mini" id="export-csv-btn" disabled>↓ CSV</button>
+            <button type="button" class="btn-mini only-bio-res" id="export-json-btn" disabled>↓ JSON</button>
+          </div>
+        </div>
+
+        <!-- Tab 1: Predictions -->
+        <div id="rtab-predictions" class="rtab-pane" role="tabpanel">
+          <div class="bars-grid">
+            <div>
+              <h3 class="col-title up">↑ Top Upregulated</h3>
+              <div id="bars-up" class="bar-list"></div>
+            </div>
+            <div>
+              <h3 class="col-title down">↓ Top Downregulated</h3>
+              <div id="bars-down" class="bar-list"></div>
+            </div>
+          </div>
+
+          <div class="gene-detail-card hidden" id="gene-detail-card" aria-live="polite"></div>
+
+          <div class="table-controls">
+            <input type="text" id="gene-filter-input" class="input input-sm" placeholder="Filter gene, mouse name, or pathway..." aria-label="Filter predicted genes" />
+            <select id="dir-filter" class="input input-sm" aria-label="Filter by direction">
+              <option value="all">All (+ / -)</option>
+              <option value="+">Turned Up (+)</option>
+              <option value="-">Turned Down (-)</option>
+            </select>
+            <select id="loc-filter" class="input input-sm" aria-label="Filter by cellular location">
+              <option value="all">All Locations</option>
+              <option value="nucleus">Nucleus</option>
+              <option value="cytoplasm">Cytoplasm</option>
+              <option value="surface">Surface</option>
+            </select>
+          </div>
+
+          <div class="table-wrap">
+            <table class="gene-table">
+              <thead>
+                <tr id="gene-table-head-row">
+                  <th>Rank</th>
+                  <th>Gene</th>
+                  <th>Loc</th>
+                  <th>Ctrl</th>
+                  <th>Base</th>
+                  <th>Pred</th>
+                  <th>LFC</th>
+                </tr>
+              </thead>
+              <tbody id="gene-table-body">
+                <tr><td colspan="7" class="empty-cell">Run a prediction to inspect per-gene results.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 2: Compare A vs B & Dose Sweep -->
+        <div id="rtab-compare" class="rtab-pane hidden" role="tabpanel">
+          <div class="helper-text" id="compare-summary">Pin a run as <strong>Condition A</strong>, then run a second condition and click <strong>Compare Pin A vs Current (B)</strong> — or run a <strong>Dose Sweep</strong> on any drug.</div>
+          <div class="row-between">
+            <button type="button" class="btn-mini" id="run-compare-btn" disabled>Compare Pin A vs Current (B)</button>
+            <span class="mono-sm" id="compare-metrics"></span>
+          </div>
+          <div id="sweep-results-box" class="lab-card hidden">
+            <h3>Dose-Response Sweep Summary</h3>
+            <div id="sweep-results-body" class="helper-text"></div>
+          </div>
+          <div class="table-wrap">
+            <table class="gene-table">
+              <thead>
+                <tr>
+                  <th>Gene</th>
+                  <th>LFC (A)</th>
+                  <th>LFC (B)</th>
+                  <th>Diff (B-A)</th>
+                </tr>
+              </thead>
+              <tbody id="compare-table-body">
+                <tr><td colspan="4" class="empty-cell">No comparison computed yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 3: Researcher Lab -->
+        <div id="rtab-lab" class="rtab-pane hidden" role="tabpanel">
+          <div class="lab-card">
+            <div class="row-between">
+              <h3>1. Tokenizer &amp; Hardware Diagnostics</h3>
+              <button type="button" class="btn-mini" id="run-tok-inspect-btn">Inspect Current Prompt</button>
+            </div>
+            <div class="helper-text" id="device-map-readout">Device map appears after model loads.</div>
+            <pre class="code-box code-box-sm" id="tok-inspect-out">Click "Inspect Current Prompt" to verify extended 282K gene-vocab single-token coverage (instant, no LLM load needed).</pre>
+          </div>
+
+          <div class="lab-card">
+            <div class="row-between">
+              <h3>2. Ground-Truth Pearson Δ Evaluator</h3>
+              <div class="row-gap">
+                <label class="btn-mini" style="cursor:pointer">
+                  Upload CSV
+                  <input type="file" id="gt-file-input" accept=".csv,.tsv,.txt,.json" class="hidden" />
+                </label>
+                <button type="button" class="btn-mini" id="score-gt-btn">Score Current Run</button>
+              </div>
+            </div>
+            <div id="gt-trunc-warn" class="caveat-banner hidden">Note: Current run used &lt;2048 tokens; unemitted genes stay at the Mean-Shift baseline. Use 8192 tokens for full benchmark scoring.</div>
+            <textarea id="gt-expr-text" class="textarea" rows="3" placeholder="Upload or paste ground-truth perturbed CSV (gene,val) or JSON..."></textarea>
+            <div class="helper-text" id="gt-score-out" aria-live="polite">Awaiting ground-truth expression profile.</div>
+          </div>
+
+          <div class="lab-card">
+            <div class="row-between">
+              <h3>3. Train Custom Stage 2 Decoder</h3>
+              <button type="button" class="btn-mini" id="dl-decoder-template-btn">↓ Template CSV</button>
+            </div>
+            <div class="helper-text">Load 2+ paired (control, perturbed) CSVs to calibrate a 12 KB ExpressionDecoder MLP for mouse models or new assays.</div>
+            <div class="grid-2 mt-8">
+              <input type="text" id="train-dec-id" class="input input-sm" placeholder="decoder_id (e.g., mouse_bmdm)" />
+              <input type="text" id="train-dec-label" class="input input-sm" placeholder="Display label" />
+            </div>
+            <div class="grid-2 mt-8">
+              <div>
+                <input type="file" id="train-p1c-file" accept=".csv,.tsv,.txt,.json" class="file-input" aria-label="Pair 1 control file" />
+                <textarea id="train-pair1-ctrl" class="textarea" rows="2" placeholder="Pair 1 Control CSV (gene,val)"></textarea>
+              </div>
+              <div>
+                <input type="file" id="train-p1p-file" accept=".csv,.tsv,.txt,.json" class="file-input" aria-label="Pair 1 perturbed file" />
+                <textarea id="train-pair1-pert" class="textarea" rows="2" placeholder="Pair 1 Perturbed CSV (gene,val)"></textarea>
+              </div>
+            </div>
+            <div class="grid-2 mt-8">
+              <div>
+                <input type="file" id="train-p2c-file" accept=".csv,.tsv,.txt,.json" class="file-input" aria-label="Pair 2 control file" />
+                <textarea id="train-pair2-ctrl" class="textarea" rows="2" placeholder="Pair 2 Control CSV (gene,val)"></textarea>
+              </div>
+              <div>
+                <input type="file" id="train-p2p-file" accept=".csv,.tsv,.txt,.json" class="file-input" aria-label="Pair 2 perturbed file" />
+                <textarea id="train-pair2-pert" class="textarea" rows="2" placeholder="Pair 2 Perturbed CSV (gene,val)"></textarea>
+              </div>
+            </div>
+            <div class="row-between mt-8">
+              <button type="button" class="btn-mini" id="train-dec-btn">Train &amp; Register Decoder</button>
+              <span class="helper-text" id="train-dec-status" aria-live="polite"></span>
+            </div>
+          </div>
+
+          <div class="lab-card">
+            <div class="row-between">
+              <h3>4. Zero-Shot Raw Backbone Sandbox</h3>
+              <button type="button" class="btn-mini" id="run-raw-btn">Run Raw Prompt</button>
+            </div>
+            <div class="quick-pills">
+              <button type="button" class="pill-xs" id="raw-ex-annot">Ex: Cell-Type Annotation</button>
+              <button type="button" class="pill-xs" id="raw-ex-pert">Ex: Perturbation Header</button>
+            </div>
+            <textarea id="raw-prompt-in" class="textarea" rows="3" placeholder="Test the Gemma 4 biological backbone directly with any raw prompt..."></textarea>
+            <pre class="code-box code-box-sm mt-8" id="raw-prompt-out" aria-live="polite">Raw model output will appear here.</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Prompt & Raw Output Modal -->
+  <div class="modal-backdrop hidden" id="prompt-modal" role="dialog" aria-modal="true" aria-labelledby="prompt-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="prompt-modal-title">Stage 1 Prompt &amp; Raw Residual Output</h3>
+        <div class="row-gap">
+          <button type="button" class="btn-mini" id="copy-prompt-btn">Copy Prompt</button>
+          <button type="button" class="btn-mini" id="close-prompt-modal">Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="label-sm">Exact Prompt Sent to CellGemma</div>
+        <pre class="code-box" id="modal-prompt-text"></pre>
+        <div class="label-sm mt-12">Raw Stage 1 Output (+GENE / -GENE)</div>
+        <pre class="code-box code-box-sm" id="modal-raw-output"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backend Server Settings Modal -->
+  <div class="modal-backdrop hidden" id="backend-modal" role="dialog" aria-modal="true" aria-labelledby="backend-modal-title">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h3 id="backend-modal-title">Inference Backend Configuration</h3>
+        <button type="button" class="btn-mini" id="close-backend-modal">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="backend-mode-select">Execution Mode</label>
+          <select id="backend-mode-select" class="input">
+            <option value="local">Local GPU / CPU (This Machine)</option>
+            <option value="remote">Remote GPU Server (24GB+ bfloat16)</option>
+          </select>
+        </div>
+        <div id="remote-fields" class="hidden">
+          <div class="field-group">
+            <label for="remote-url-input">Remote Server URL</label>
+            <input type="text" id="remote-url-input" class="input" placeholder="https://your-gpu-server:8000" />
+          </div>
+          <div class="field-group">
+            <label for="remote-key-input">Bearer API Key (Optional)</label>
+            <input type="password" id="remote-key-input" class="input" placeholder="CELLGEMMA_API_KEY" />
+          </div>
+        </div>
+        <div class="helper-text" id="backend-modal-info"></div>
+        <div class="row-end mt-12">
+          <button type="button" class="btn btn-primary" id="save-backend-btn">Apply &amp; Test Connection</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
