@@ -66,8 +66,10 @@ class PerturbationItem(BaseModel):
     kind: Literal["drug", "crispr", "cytokine", "clinical", "raw"]
     drug_name: str = Field(default="Custom Compound", max_length=80)
     smiles: str = Field(default="", max_length=250)
-    concentration_um: float = Field(default=0.5, ge=0.0001, le=1000.0)
+    concentration_um: float = Field(default=0.5, ge=0.0001, le=100000.0)
+    unit: Literal["uM", "nM", "mM"] = "uM"
     gene: str = Field(default="", max_length=24)
+    custom_kg_text: str = Field(default="", max_length=4000)
     treatment: str = Field(default="", max_length=500)
     raw_text: str = Field(default="", max_length=4000)
 
@@ -86,6 +88,10 @@ class PredictRequest(BaseModel):
     custom_is_raw_counts: bool = False
     custom_species: Literal["human", "mouse"] = "human"
     custom_aggregate: Literal["sum", "mean"] = "sum"
+    custom_paralog_mode: Literal["skip", "first", "split"] = "skip"
+    custom_target_sum: float = Field(default=10000.0, ge=100.0, le=10_000_000.0)
+    custom_cluster_value: str | None = Field(default=None, max_length=120)
+    baseline_overrides: dict[str, float] | None = None
     source_top_k: int = Field(default=1000, ge=50, le=1000)
 
 
@@ -95,6 +101,9 @@ class CustomCellPreviewRequest(BaseModel):
     custom_is_raw_counts: bool = False
     custom_species: Literal["human", "mouse"] = "human"
     custom_aggregate: Literal["sum", "mean"] = "sum"
+    custom_paralog_mode: Literal["skip", "first", "split"] = "skip"
+    custom_target_sum: float = Field(default=10000.0, ge=100.0, le=10_000_000.0)
+    custom_cluster_value: str | None = Field(default=None, max_length=120)
     source_top_k: int = Field(default=1000, ge=50, le=1000)
 
 
@@ -105,10 +114,29 @@ class GroundTruthScoreRequest(BaseModel):
     custom_is_raw_counts: bool = False
     custom_species: Literal["human", "mouse"] = "human"
     custom_aggregate: Literal["sum", "mean"] = "sum"
+    custom_paralog_mode: Literal["skip", "first", "split"] = "skip"
+    custom_target_sum: float = Field(default=10000.0, ge=100.0, le=10_000_000.0)
+    custom_cluster_value: str | None = Field(default=None, max_length=120)
+    baseline_overrides: dict[str, float] | None = None
     source_top_k: int = Field(default=1000, ge=50, le=1000)
     ground_truth_text: str = Field(..., min_length=1, max_length=5_000_000)
     gt_is_raw_counts: bool = False
     pred_entries: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class BatchEvaluateRequest(BaseModel):
+    dataset: str = Field(default="tahoe")
+    items: list[PerturbationItem] = Field(min_length=1, max_length=6)
+    cell_indices: list[int] = Field(default=[0, 1, 2], min_length=1, max_length=10)
+    seeds: list[int | None] = Field(default=[42], min_length=1, max_length=5)
+    max_new_tokens: int = Field(default=180, ge=32, le=8192)
+    temperature: float = Field(default=0.7, ge=0.0, le=1.5)
+    top_p: float = Field(default=1.0, ge=0.05, le=1.0)
+    top_k: int = Field(default=50, ge=1, le=500)
+    repetition_penalty: float = Field(default=1.0, ge=1.0, le=2.0)
+    source_top_k: int = Field(default=1000, ge=50, le=1000)
+    custom_species: Literal["human", "mouse"] = "human"
+    baseline_overrides: dict[str, float] | None = None
 
 
 class DecoderPairInput(BaseModel):
@@ -270,8 +298,11 @@ async def parse_custom_cell(req: CustomCellPreviewRequest):
             req.custom_expression_text,
             genes,
             is_raw_counts=req.custom_is_raw_counts,
+            target_sum=req.custom_target_sum,
             species=req.custom_species,
             aggregate=req.custom_aggregate,
+            paralog_mode=req.custom_paralog_mode,
+            cluster_value=req.custom_cluster_value,
         )
         top_idx = vec.argsort()[::-1][:10]
         top_genes = [
@@ -362,6 +393,10 @@ async def preview_prompt(req: PredictRequest):
             custom_is_raw_counts=req.custom_is_raw_counts,
             custom_species=req.custom_species,
             custom_aggregate=req.custom_aggregate,
+            custom_paralog_mode=req.custom_paralog_mode,
+            custom_target_sum=req.custom_target_sum,
+            custom_cluster_value=req.custom_cluster_value,
+            baseline_overrides=req.baseline_overrides,
             source_top_k=req.source_top_k,
         )
         return JSONResponse({"prompt": prompt, "input_viz": viz, "cell_meta": cell_meta})
@@ -380,6 +415,10 @@ async def tokenize_inspect(req: PredictRequest):
             custom_is_raw_counts=req.custom_is_raw_counts,
             custom_species=req.custom_species,
             custom_aggregate=req.custom_aggregate,
+            custom_paralog_mode=req.custom_paralog_mode,
+            custom_target_sum=req.custom_target_sum,
+            custom_cluster_value=req.custom_cluster_value,
+            baseline_overrides=req.baseline_overrides,
             source_top_k=req.source_top_k,
         )
         return JSONResponse(engine.inspect_prompt_tokens(prompt))
@@ -397,6 +436,10 @@ async def score_ground_truth(req: GroundTruthScoreRequest):
             custom_is_raw_counts=req.custom_is_raw_counts,
             custom_species=req.custom_species,
             custom_aggregate=req.custom_aggregate,
+            custom_paralog_mode=req.custom_paralog_mode,
+            custom_target_sum=req.custom_target_sum,
+            custom_cluster_value=req.custom_cluster_value,
+            baseline_overrides=req.baseline_overrides,
         )
         scores = engine.score_against_ground_truth(
             dataset=req.dataset,
@@ -447,6 +490,53 @@ async def raw_generate(req: RawGenerateRequest, request: Request):
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@app.post("/api/export_python")
+async def export_python(req: PredictRequest):
+    try:
+        code = engine.generate_python_snippet(
+            dataset=req.dataset,
+            cell_idx=req.cell_idx,
+            items=[item.model_dump() for item in req.items],
+            max_new_tokens=req.max_new_tokens,
+            temperature=req.temperature,
+            top_p=req.top_p,
+            top_k=req.top_k,
+            repetition_penalty=req.repetition_penalty,
+            seed=req.seed,
+            source_top_k=req.source_top_k,
+            species=req.custom_species,
+            baseline_overrides=req.baseline_overrides,
+        )
+        return JSONResponse({"code": code})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/batch_evaluate")
+async def batch_evaluate(req: BatchEvaluateRequest, request: Request):
+    _verify_server_api_key(request)
+    try:
+        res = engine.batch_evaluate(
+            dataset=req.dataset,
+            items=[item.model_dump() for item in req.items],
+            cell_indices=req.cell_indices,
+            seeds=req.seeds,
+            max_new_tokens=req.max_new_tokens,
+            temperature=req.temperature,
+            top_p=req.top_p,
+            top_k=req.top_k,
+            repetition_penalty=req.repetition_penalty,
+            source_top_k=req.source_top_k,
+            custom_species=req.custom_species,
+            baseline_overrides=req.baseline_overrides,
+        )
+        return JSONResponse(res)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
 @app.post("/api/predict_stream")
 async def predict_stream(req: PredictRequest, request: Request):
     _verify_server_api_key(request)
@@ -489,6 +579,10 @@ async def predict_stream(req: PredictRequest, request: Request):
             custom_is_raw_counts=req.custom_is_raw_counts,
             custom_species=req.custom_species,
             custom_aggregate=req.custom_aggregate,
+            custom_paralog_mode=req.custom_paralog_mode,
+            custom_target_sum=req.custom_target_sum,
+            custom_cluster_value=req.custom_cluster_value,
+            baseline_overrides=req.baseline_overrides,
             source_top_k=req.source_top_k,
         )
     except ValueError as exc:
@@ -511,6 +605,10 @@ async def predict_stream(req: PredictRequest, request: Request):
                 custom_is_raw_counts=req.custom_is_raw_counts,
                 custom_species=req.custom_species,
                 custom_aggregate=req.custom_aggregate,
+                custom_paralog_mode=req.custom_paralog_mode,
+                custom_target_sum=req.custom_target_sum,
+                custom_cluster_value=req.custom_cluster_value,
+                baseline_overrides=req.baseline_overrides,
                 source_top_k=req.source_top_k,
             ):
                 seq += 1

@@ -491,6 +491,7 @@ def parse_smiles_2d(smiles: str) -> dict[str, Any]:
 def _apply_species_mapping(
     raw_map: dict[str, float],
     species: str,
+    paralog_mode: str = "skip",
 ) -> tuple[dict[str, float], dict[str, Any]]:
     """Normalizes keys to HGNC uppercase; translates mouse MGI symbols when species='mouse'."""
     if species != "mouse":
@@ -507,7 +508,8 @@ def _apply_species_mapping(
     m2h_many: dict[str, list[str]] = MOUSE_ORTHOLOGS.get("m2h_many", {})
     mapped: dict[str, list[float]] = {}
     n_1to1 = 0
-    n_many = 0
+    n_many_skipped = 0
+    n_many_mapped = 0
     unmapped_syms: list[str] = []
     examples: list[str] = []
 
@@ -520,8 +522,17 @@ def _apply_species_mapping(
             if len(examples) < 6 and sym != hs:
                 examples.append(f"{sym}->{hs}")
         elif up in m2h_many:
-            # Skip ambiguous 1:many by default or assign first? Assigning only if unique; count separately
-            n_many += 1
+            cands = m2h_many[up]
+            if paralog_mode == "first" and cands:
+                mapped.setdefault(cands[0], []).append(val)
+                n_many_mapped += 1
+            elif paralog_mode == "split" and cands:
+                share = val / len(cands)
+                for c in cands:
+                    mapped.setdefault(c, []).append(share)
+                n_many_mapped += 1
+            else:
+                n_many_skipped += 1
         elif up in GENE_CATALOG:
             mapped.setdefault(up, []).append(val)
             n_1to1 += 1
@@ -531,13 +542,18 @@ def _apply_species_mapping(
     averaged = {hs: float(np.mean(vals)) for hs, vals in mapped.items()}
     return averaged, {
         "species": "mouse",
+        "paralog_mode": paralog_mode,
         "input_genes": len(raw_map),
         "mapped_1to1": n_1to1,
-        "mapped_1toMany_skipped": n_many,
+        "mapped_1toMany_mapped": n_many_mapped,
+        "mapped_1toMany_skipped": n_many_skipped,
         "unmapped": len(unmapped_syms),
         "unmapped_sample": unmapped_syms[:8],
         "examples": examples,
     }
+
+
+_CLUSTER_COL_NAMES = {"cluster", "cell_type", "celltype", "leiden", "louvain", "group", "annotation"}
 
 
 def parse_custom_expression_text(
@@ -547,14 +563,17 @@ def parse_custom_expression_text(
     target_sum: float = 10000.0,
     species: str = "human",
     aggregate: str = "sum",
+    paralog_mode: str = "skip",
+    cluster_value: str | None = None,
 ) -> tuple[np.ndarray, dict[str, Any]]:
-    """Parses 2-column vector, JSON dict, or multi-cell CSV/TSV matrix (pseudobulking automatically)."""
+    """Parses 2-col vector, JSON dict, or multi-cell CSV/TSV matrix (with optional cluster filter)."""
     raw_stripped = raw_text.strip()
     if not raw_stripped:
         raise ValueError("Custom expression input is empty.")
 
     parsed_map: dict[str, float] = {}
     cells_aggregated = 1
+    available_clusters: list[str] = []
 
     if raw_stripped.startswith("{"):
         obj = json.loads(raw_stripped)
@@ -570,24 +589,41 @@ def parse_custom_expression_text(
             raise ValueError("No rows found in uploaded table.")
 
         header = [c.strip() for c in rows[0]]
-        # Detect multi-column matrix vs 2-column (gene, value)
         if len(header) > 2 and len(rows) >= 2:
-            # Determine orientation: are headers gene names (cells x genes) or cell IDs (genes x cells)?
             target_set = set(target_genes)
+            m2h_keys = MOUSE_ORTHOLOGS.get("m2h_1to1", {})
             header_gene_hits = sum(
                 1 for h in header[1:]
-                if h.upper() in target_set or h.upper() in MOUSE_ORTHOLOGS.get("m2h_1to1", {})
+                if h.upper() in target_set or h.upper() in m2h_keys
             )
             if header_gene_hits >= max(2, len(header[1:]) // 4):
-                # Cells x Genes matrix (rows = cells, cols = genes)
-                gene_cols = header[1:]
+                # Cells x Genes matrix; check if column 1 (or any early col) is cluster/cell_type
+                cluster_col_idx = None
+                for ci, col_name in enumerate(header):
+                    if col_name.lower() in _CLUSTER_COL_NAMES:
+                        cluster_col_idx = ci
+                        break
+                gene_indices = [
+                    ci for ci in range(1, len(header))
+                    if ci != cluster_col_idx
+                ]
+                gene_cols = [header[ci] for ci in gene_indices]
+                if cluster_col_idx is not None:
+                    available_clusters = sorted(
+                        {r[cluster_col_idx].strip() for r in rows[1:] if len(r) > cluster_col_idx and r[cluster_col_idx].strip()}
+                    )
+
                 accum = np.zeros(len(gene_cols), dtype=np.float64)
                 valid_rows = 0
                 for row in rows[1:]:
                     if len(row) < 2:
                         continue
+                    if cluster_col_idx is not None and cluster_value and cluster_value != "__all__":
+                        if len(row) <= cluster_col_idx or row[cluster_col_idx].strip() != cluster_value:
+                            continue
                     vals = []
-                    for v in row[1 : len(gene_cols) + 1]:
+                    for ci in gene_indices:
+                        v = row[ci] if ci < len(row) else "0"
                         try:
                             vals.append(max(0.0, float(v)))
                         except ValueError:
@@ -596,14 +632,13 @@ def parse_custom_expression_text(
                         accum += np.array(vals, dtype=np.float64)
                         valid_rows += 1
                 if valid_rows == 0:
-                    raise ValueError("No numeric cell rows found in cells x genes matrix.")
+                    raise ValueError("No matching numeric cell rows found in matrix.")
                 if aggregate == "mean":
                     accum /= valid_rows
                 cells_aggregated = valid_rows
                 for g, val in zip(gene_cols, accum):
                     parsed_map[g] = float(val)
             else:
-                # Genes x Cells matrix (rows = genes, cols = cells)
                 cells_aggregated = len(header) - 1
                 for row in rows[1:]:
                     if len(row) < 2:
@@ -632,7 +667,7 @@ def parse_custom_expression_text(
     if not parsed_map:
         raise ValueError("Could not parse any numeric gene expression entries.")
 
-    hgnc_map, ortho_report = _apply_species_mapping(parsed_map, species=species)
+    hgnc_map, ortho_report = _apply_species_mapping(parsed_map, species=species, paralog_mode=paralog_mode)
     vec = np.array([hgnc_map.get(g, 0.0) for g in target_genes], dtype=np.float32)
     matched = int(sum(1 for g in target_genes if g in hgnc_map))
     if matched == 0:
@@ -652,7 +687,10 @@ def parse_custom_expression_text(
         "matched_genes": matched,
         "expressed_genes": int(np.sum(vec > 0)),
         "cells_aggregated": cells_aggregated,
+        "available_clusters": available_clusters,
+        "selected_cluster": cluster_value or "__all__",
         "preprocessed_log1p": is_raw_counts,
+        "target_sum": float(target_sum),
         "ortholog_report": ortho_report,
     }
     return vec, stats
@@ -803,6 +841,10 @@ class CellGemmaPlaygroundEngine:
         custom_is_raw_counts: bool = False,
         custom_species: str = "human",
         custom_aggregate: str = "sum",
+        custom_paralog_mode: str = "skip",
+        custom_target_sum: float = 10000.0,
+        custom_cluster_value: str | None = None,
+        baseline_overrides: dict[str, float] | None = None,
     ) -> tuple[list[str], np.ndarray, np.ndarray, dict[str, Any]]:
         _, mean_deltas, genes = self.get_decoder(dataset)
         ds_info = DATASET_CATALOG.get(dataset) or self.custom_datasets[dataset]
@@ -813,8 +855,11 @@ class CellGemmaPlaygroundEngine:
                 custom_expression_text,
                 genes,
                 is_raw_counts=custom_is_raw_counts,
+                target_sum=custom_target_sum,
                 species=custom_species,
                 aggregate=custom_aggregate,
+                paralog_mode=custom_paralog_mode,
+                cluster_value=custom_cluster_value,
             )
             ortholog_report = upload_stats["ortholog_report"]
             species_tag = "Mouse->Human HGNC" if custom_species == "mouse" else "Human HGNC"
@@ -845,6 +890,20 @@ class CellGemmaPlaygroundEngine:
             )
             is_mapped = True
 
+        applied_overrides: dict[str, float] = {}
+        if baseline_overrides:
+            g2i = {g: i for i, g in enumerate(genes)}
+            for raw_sym, val in baseline_overrides.items():
+                sym = raw_sym.strip().upper()
+                if custom_species == "mouse":
+                    tr = translate_mouse_gene_to_human(raw_sym)
+                    if tr["human_symbol"]:
+                        sym = tr["human_symbol"]
+                if sym in g2i:
+                    clamped = max(0.0, float(val))
+                    ctrl_expr[g2i[sym]] = clamped
+                    applied_overrides[sym] = clamped
+
         mean_vec = np.array([mean_deltas.get(g, 0.0) for g in genes], dtype=np.float32)
         baseline = np.maximum(0.0, ctrl_expr + mean_vec)
         top_order = np.argsort(-ctrl_expr)[:10]
@@ -863,6 +922,7 @@ class CellGemmaPlaygroundEngine:
             "is_mapped_sample": is_mapped,
             "species": custom_species,
             "ortholog_report": ortholog_report,
+            "applied_overrides": applied_overrides,
             "total_genes": len(genes),
             "expressed_genes": int(np.sum(ctrl_expr > 0)),
             "top_baseline_genes": top_list,
@@ -1124,30 +1184,45 @@ class CellGemmaPlaygroundEngine:
                 raw_name = item.get("drug_name") or "Custom Compound"
                 safe_name = re.sub(r"[^A-Za-z0-9 \-()_/+.]", "", raw_name)[:80].strip() or "Custom Compound"
                 conc = float(item.get("concentration_um", 0.5))
-                blocks.append(
+                unit = (item.get("unit") or "uM").strip()
+                if unit == "nM":
+                    conc /= 1000.0
+                elif unit == "mM":
+                    conc *= 1000.0
+                block = (
                     f"Drug name: {safe_name}\n"
                     f"Drug SMILES: {mol_info['canonical_smiles']}\n"
                     f"Concentration: {conc:g} uM"
                 )
+                custom_kg = (item.get("custom_kg_text") or "").strip()
+                if custom_kg:
+                    block += f"\nTarget: {custom_kg}"
+                blocks.append(block)
                 if idx == 0:
                     primary_viz = mol_info
-            elif kind == "crispr":
-                graph = self.get_gene_graph(item.get("gene") or "", species=species)
-                sym = graph["gene"]
-                if graph.get("translated_from"):
-                    translations.append(graph["translated_from"])
-                blocks.append(f"Gene knockdown: {self.kg[sym].strip()}")
-                if idx == 0:
-                    primary_viz = graph
-            elif kind == "cytokine":
-                graph = self.get_gene_graph(item.get("gene") or "", species=species)
-                sym = graph["gene"]
-                if graph.get("translated_from"):
-                    translations.append(graph["translated_from"])
-                blocks.append(f"{sym}\n{self.kg[sym].strip()}")
-                if idx == 0:
-                    primary_viz = graph
-                    primary_viz["mode"] = "cytokine"
+            elif kind in ("crispr", "cytokine"):
+                custom_kg = (item.get("custom_kg_text") or "").strip()
+                raw_gene = (item.get("gene") or "").strip()
+                graph = None
+                if raw_gene:
+                    try:
+                        graph = self.get_gene_graph(raw_gene, species=species)
+                    except ValueError:
+                        if not custom_kg:
+                            raise
+                if graph is not None:
+                    sym = graph["gene"]
+                    if graph.get("translated_from"):
+                        translations.append(graph["translated_from"])
+                    if idx == 0:
+                        primary_viz = dict(graph)
+                        if kind == "cytokine":
+                            primary_viz["mode"] = "cytokine"
+                    kg_body = custom_kg or self.kg[sym].strip()
+                else:
+                    sym = (raw_gene or ("CYTOKINE" if kind == "cytokine" else "GENE")).upper()
+                    kg_body = custom_kg
+                blocks.append(f"Gene knockdown: {kg_body}" if kind == "crispr" else f"{sym}\n{kg_body}")
             elif kind == "clinical":
                 treatment = (item.get("treatment") or "").strip()
                 if not treatment:
@@ -1173,6 +1248,10 @@ class CellGemmaPlaygroundEngine:
         custom_species: str = "human",
         custom_aggregate: str = "sum",
         source_top_k: int = 1000,
+        custom_paralog_mode: str = "skip",
+        custom_target_sum: float = 10000.0,
+        custom_cluster_value: str | None = None,
+        baseline_overrides: dict[str, float] | None = None,
     ) -> tuple[list[str], np.ndarray, np.ndarray, str, dict[str, Any], dict[str, Any]]:
         genes, ctrl_expr, baseline, cell_meta = self.resolve_control_cell(
             dataset=dataset,
@@ -1181,6 +1260,10 @@ class CellGemmaPlaygroundEngine:
             custom_is_raw_counts=custom_is_raw_counts,
             custom_species=custom_species,
             custom_aggregate=custom_aggregate,
+            custom_paralog_mode=custom_paralog_mode,
+            custom_target_sum=custom_target_sum,
+            custom_cluster_value=custom_cluster_value,
+            baseline_overrides=baseline_overrides,
         )
         pert_text, primary_viz, target_translations = self.format_perturbation_items(items, species=custom_species)
         cell_meta["target_translations"] = target_translations
@@ -1389,13 +1472,28 @@ class CellGemmaPlaygroundEngine:
         mean_delta = baseline - ctrl_expr
 
         def _pearson(a: np.ndarray, b: np.ndarray) -> float:
-            if np.std(a) < 1e-8 or np.std(b) < 1e-8:
+            if len(a) < 2 or np.std(a) < 1e-8 or np.std(b) < 1e-8:
                 return 0.0
             return round(float(np.corrcoef(a, b)[0, 1]), 4)
+
+        top_order = np.argsort(-np.abs(gt_delta))
+        top20_idx = top_order[: min(20, len(top_order))]
+        top50_idx = top_order[: min(50, len(top_order))]
+        sign_matches = np.sum(np.sign(gt_delta[top20_idx]) == np.sign(pred_delta[top20_idx]))
+        sign_acc_20 = round(100.0 * float(sign_matches) / max(1, len(top20_idx)), 1)
+
+        pred_top20 = set(np.argsort(-np.abs(pred_delta))[:20].tolist())
+        gt_top20 = set(top20_idx.tolist())
+        jaccard20 = round(len(pred_top20 & gt_top20) / max(1, len(pred_top20 | gt_top20)), 4)
 
         return {
             "pearson_delta_cellgemma": _pearson(gt_delta, pred_delta),
             "pearson_delta_mean_shift": _pearson(gt_delta, mean_delta),
+            "top20_pearson_delta_cellgemma": _pearson(gt_delta[top20_idx], pred_delta[top20_idx]),
+            "top20_pearson_delta_mean_shift": _pearson(gt_delta[top20_idx], mean_delta[top20_idx]),
+            "top50_pearson_delta_cellgemma": _pearson(gt_delta[top50_idx], pred_delta[top50_idx]),
+            "sign_accuracy_top20_pct": sign_acc_20,
+            "jaccard_top20": jaccard20,
             "pearson_expr_cellgemma": _pearson(gt_expr, pred_expr),
             "rmse_lfc_cellgemma": round(float(np.sqrt(np.mean((gt_delta - pred_delta) ** 2))), 4),
             "rmse_lfc_mean_shift": round(float(np.sqrt(np.mean((gt_delta - mean_delta) ** 2))), 4),
@@ -1544,6 +1642,74 @@ class CellGemmaPlaygroundEngine:
                 "output": text,
             }
 
+    def generate_python_snippet(
+        self,
+        dataset: str,
+        cell_idx: int,
+        items: list[dict[str, Any]],
+        max_new_tokens: int = 8192,
+        temperature: float = 0.7,
+        top_p: float = 1.0,
+        top_k: int = 50,
+        repetition_penalty: float = 1.0,
+        seed: int | None = None,
+        source_top_k: int = 1000,
+        species: str = "human",
+        baseline_overrides: dict[str, float] | None = None,
+    ) -> str:
+        """Generates a self-contained reproducible Python script for the current setup."""
+        pert_text, _, _ = self.format_perturbation_items(items, species=species)
+        overrides_repr = repr(baseline_overrides or {})
+        seed_block = f"torch.manual_seed({int(seed)})\n" if seed is not None else ""
+        return (
+            "import json, numpy as np, safetensors.torch, torch\n"
+            "from torch import nn\n"
+            "from huggingface_hub import hf_hub_download\n"
+            "from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig\n\n"
+            f"MODEL_ID = {self.model_id!r}\n"
+            f"DATASET = {dataset!r}\n"
+            f"CELL_IDX = {int(cell_idx)}\n"
+            f"SOURCE_TOP_K = {int(source_top_k)}\n"
+            f"BASELINE_OVERRIDES = {overrides_repr}\n"
+            f"PERTURBATION_TEXT = {pert_text!r}\n\n"
+            "PREAMBLE = (\n"
+            '    "Examine how the single-cell sample, captured in \'Source:\', responds "\n'
+            '    "transcriptionally to the perturbation under the stated experimental "\n'
+            '    "conditions. You are given the dataset-wide average prediction in \'Mean "\n'
+            '    "Global prediction:\' and you need to predict the residual from that mean "\n'
+            '    "to the true final expression."\n'
+            ")\n\n"
+            "tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)\n"
+            "# Use smart-ple 4-bit placement on <=16GB GPUs; swap to dtype=torch.bfloat16 on >=24GB GPUs\n"
+            "device_map = {'model.embed_tokens': 0, 'model.embed_tokens_per_layer': 'cpu',\n"
+            "              'model.per_layer_model_projection': 0, 'model.per_layer_projection_norm': 0,\n"
+            "              'model.norm': 0, 'model.rotary_emb': 0, 'lm_head': 0,\n"
+            "              **{f'model.layers.{i}': 0 for i in range(42)}}\n"
+            "model = AutoModelForCausalLM.from_pretrained(\n"
+            "    MODEL_ID, device_map=device_map, dtype=torch.bfloat16, use_kernels=False,\n"
+            "    quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16,\n"
+            "                                           bnb_4bit_quant_type='nf4', llm_int8_enable_fp32_cpu_offload=True),\n"
+            ").eval()\n\n"
+            "controls = json.load(open(hf_hub_download(MODEL_ID, 'controls_sample.json'), encoding='utf-8'))\n"
+            "mean_deltas = {k.upper(): float(v) for k, v in json.load(open(hf_hub_download(MODEL_ID, f'decoders/{DATASET}/mean_delta_global.json'), encoding='utf-8')).items()}\n"
+            "src_ds = DATASET if DATASET in controls else ('k562' if DATASET in ('hepg2','jurkat','rpe1','norman','vcc','parse','dong') else 'tahoe')\n"
+            "genes = [g.upper() for g in mean_deltas.keys()]\n"
+            "src_map = dict(zip([g.upper() for g in controls[src_ds]['genes']], controls[src_ds]['cells'][CELL_IDX]['expression']))\n"
+            "ctrl_expr = np.array([float(src_map.get(g, 0.0)) for g in genes], dtype=np.float32)\n"
+            "for g, v in BASELINE_OVERRIDES.items():\n"
+            "    if g in genes: ctrl_expr[genes.index(g)] = float(v)\n"
+            "baseline = np.maximum(0.0, ctrl_expr + np.array([mean_deltas[g] for g in genes], dtype=np.float32))\n\n"
+            "top_k = lambda v: ' '.join([genes[i] for i in np.argsort(v)[::-1] if v[i] > 0][:SOURCE_TOP_K])\n"
+            "prompt = f\"{PREAMBLE}\\n\\n{PERTURBATION_TEXT}\\n\\nSource: {top_k(ctrl_expr)}\\n\\nMean Global prediction: {top_k(baseline)}\\nTarget: \"\n"
+            "inputs = tokenizer(f'<bos><|turn>user\\n{prompt}<turn|>\\n<|turn>model\\n', return_tensors='pt', add_special_tokens=False).to(0)\n"
+            f"{seed_block}"
+            "with torch.no_grad():\n"
+            f"    out = model.generate(**inputs, max_new_tokens={int(max_new_tokens)}, do_sample={temperature > 0.01},\n"
+            f"                         temperature={float(temperature)}, top_p={float(top_p)}, top_k={int(top_k)}, repetition_penalty={float(repetition_penalty)},\n"
+            "                         pad_token_id=tokenizer.pad_token_id, eos_token_id=[tokenizer.eos_token_id, tokenizer.convert_tokens_to_ids('<turn|>')])\n"
+            "print(tokenizer.decode(out[0, inputs['input_ids'].shape[1]:], skip_special_tokens=True))\n"
+        )
+
     def stream_predict(
         self,
         dataset: str,
@@ -1560,6 +1726,10 @@ class CellGemmaPlaygroundEngine:
         custom_species: str = "human",
         custom_aggregate: str = "sum",
         source_top_k: int = 1000,
+        custom_paralog_mode: str = "skip",
+        custom_target_sum: float = 10000.0,
+        custom_cluster_value: str | None = None,
+        baseline_overrides: dict[str, float] | None = None,
     ) -> Iterator[dict[str, Any]]:
         genes, ctrl_expr, baseline, prompt, input_viz, cell_meta = self.prepare_cell_and_prompt(
             dataset=dataset,
@@ -1570,6 +1740,10 @@ class CellGemmaPlaygroundEngine:
             custom_species=custom_species,
             custom_aggregate=custom_aggregate,
             source_top_k=source_top_k,
+            custom_paralog_mode=custom_paralog_mode,
+            custom_target_sum=custom_target_sum,
+            custom_cluster_value=custom_cluster_value,
+            baseline_overrides=baseline_overrides,
         )
 
         if self._model is None or self._tokenizer is None:
@@ -1767,3 +1941,88 @@ class CellGemmaPlaygroundEngine:
                 "input_viz": input_viz,
                 "state": final_state,
             }
+
+    def batch_evaluate(
+        self,
+        dataset: str,
+        items: list[dict[str, Any]],
+        cell_indices: list[int],
+        seeds: list[int | None],
+        max_new_tokens: int = 180,
+        temperature: float = 0.7,
+        top_p: float = 1.0,
+        top_k: int = 50,
+        repetition_penalty: float = 1.0,
+        source_top_k: int = 1000,
+        custom_species: str = "human",
+        baseline_overrides: dict[str, float] | None = None,
+    ) -> dict[str, Any]:
+        """Runs multi-cell / multi-seed evaluation and computes consensus stability metrics."""
+        runs: list[dict[str, Any]] = []
+        deg_sets: list[set[str]] = []
+        gene_lfc_acc: dict[str, list[float]] = {}
+
+        for c_idx in cell_indices:
+            for sd in seeds:
+                complete_ev = None
+                for ev in self.stream_predict(
+                    dataset=dataset,
+                    cell_idx=c_idx,
+                    items=items,
+                    max_new_tokens=max_new_tokens,
+                    temperature=temperature,
+                    top_p=top_p,
+                    top_k=top_k,
+                    repetition_penalty=repetition_penalty,
+                    seed=sd,
+                    source_top_k=source_top_k,
+                    custom_species=custom_species,
+                    baseline_overrides=baseline_overrides,
+                ):
+                    if ev["type"] == "complete":
+                        complete_ev = ev
+                if not complete_ev:
+                    continue
+                st = complete_ev["state"]
+                all_g = st.get("all_genes", [])
+                top_syms = {g["sym"] for g in all_g[:20]}
+                deg_sets.append(top_syms)
+                for g in all_g:
+                    gene_lfc_acc.setdefault(g["sym"], []).append(float(g["lfc"]))
+                runs.append({
+                    "cell_idx": c_idx,
+                    "seed": sd,
+                    "count_up": st["count_up"],
+                    "count_down": st["count_down"],
+                    "elapsed_s": complete_ev["elapsed_s"],
+                    "top_up": [g["sym"] for g in st.get("top_up", [])[:5]],
+                    "top_down": [g["sym"] for g in st.get("top_down", [])[:5]],
+                })
+
+        pair_jaccards: list[float] = []
+        for i in range(len(deg_sets)):
+            for j in range(i + 1, len(deg_sets)):
+                u = len(deg_sets[i] | deg_sets[j])
+                pair_jaccards.append(len(deg_sets[i] & deg_sets[j]) / max(1, u))
+
+        consensus = sorted(
+            [
+                {
+                    "sym": sym,
+                    "freq": len(vals),
+                    "mean_lfc": round(float(np.mean(vals)), 4),
+                    "std_lfc": round(float(np.std(vals)), 4),
+                }
+                for sym, vals in gene_lfc_acc.items()
+            ],
+            key=lambda x: (-x["freq"], -abs(x["mean_lfc"])),
+        )[:30]
+
+        return {
+            "total_runs": len(runs),
+            "mean_up": round(float(np.mean([r["count_up"] for r in runs])), 2) if runs else 0.0,
+            "mean_down": round(float(np.mean([r["count_down"] for r in runs])), 2) if runs else 0.0,
+            "mean_top20_jaccard": round(float(np.mean(pair_jaccards)), 4) if pair_jaccards else 1.0,
+            "runs": runs,
+            "consensus_genes": consensus,
+        }

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from cellgemma_core import (
     CUSTOM_DECODERS_DIR,
     DATASET_CATALOG,
+    MOUSE_ORTHOLOGS,
     PREAMBLE,
     CellGemmaPlaygroundEngine,
     parse_custom_expression_text,
@@ -161,3 +162,122 @@ def test_smiles_and_fastapi_endpoints():
     )
     assert r_tok.status_code == 200
     assert r_tok.json()["total_prompt_tokens"] > 100
+
+
+def test_paralog_modes_cluster_filter_and_baseline_overrides():
+    # Pick a genuine 1:many mouse ortholog where >= 2 human paralogs are distinct
+    m_sym, h_list = next(
+        (m, hs) for m, hs in MOUSE_ORTHOLOGS["m2h_many"].items() if len(hs) >= 2
+    )
+    target_genes = list(dict.fromkeys(h_list[:2] + ["TP53"]))
+    csv_txt = f"gene,expr\n{m_sym},4.0\nTrp53,3.0\n"
+
+    vec_skip, stats_skip = parse_custom_expression_text(
+        csv_txt, target_genes, species="mouse", paralog_mode="skip"
+    )
+    assert stats_skip["ortholog_report"]["paralog_mode"] == "skip"
+    assert vec_skip[0] == 0.0 and vec_skip[1] == 0.0
+    assert vec_skip[2] == 3.0
+
+    vec_first, _ = parse_custom_expression_text(
+        csv_txt, target_genes, species="mouse", paralog_mode="first"
+    )
+    assert vec_first[0] == 4.0 and vec_first[1] == 0.0
+
+    vec_split, _ = parse_custom_expression_text(
+        csv_txt, target_genes, species="mouse", paralog_mode="split"
+    )
+    assert np.isclose(vec_split[0], 2.0) and np.isclose(vec_split[1], 2.0)
+
+    # Multi-cell matrix with cluster column filtering
+    mat_csv = (
+        "cell_id,cell_type,TP53,MYC\n"
+        "c1,T_cell,6.0,1.0\n"
+        "c2,Macrophage,2.0,5.0\n"
+        "c3,T_cell,4.0,3.0\n"
+    )
+    vec_t, stats_t = parse_custom_expression_text(
+        mat_csv, ["TP53", "MYC"], species="human", aggregate="mean", cluster_value="T_cell"
+    )
+    assert stats_t["available_clusters"] == ["Macrophage", "T_cell"]
+    assert stats_t["cells_aggregated"] == 2
+    assert np.isclose(vec_t[0], 5.0) and np.isclose(vec_t[1], 2.0)
+
+    # Baseline gene overrides & prompt changes
+    eng = CellGemmaPlaygroundEngine(load_mode="cpu")
+    genes, ctrl, base, meta = eng.resolve_control_cell(
+        "tahoe", cell_idx=0, baseline_overrides={"TP53": 0.0, "MYC": 9.5}
+    )
+    tp53_idx = genes.index("TP53")
+    myc_idx = genes.index("MYC")
+    assert ctrl[tp53_idx] == 0.0
+    assert np.isclose(ctrl[myc_idx], 9.5)
+    assert meta["applied_overrides"] == {"TP53": 0.0, "MYC": 9.5}
+
+
+def test_units_custom_kg_benchmark_metrics_and_export_python():
+    eng = CellGemmaPlaygroundEngine(load_mode="cpu")
+    _, _, _, prompt, _, _ = eng.prepare_cell_and_prompt(
+        dataset="tahoe",
+        cell_idx=0,
+        items=[
+            {
+                "kind": "drug",
+                "drug_name": "Panobinostat",
+                "smiles": "Cc1[nH]c2ccccc2c1CCNCc1ccc(/C=C/C(=O)NO)cc1",
+                "concentration_um": 500.0,
+                "unit": "nM",
+                "custom_kg_text": "Tested in hypoxia-primed xenograft line.",
+            },
+            {
+                "kind": "crispr",
+                "gene": "TP53",
+                "custom_kg_text": "Custom TP53 reporter knockout check.",
+            },
+        ],
+    )
+    # 500 nM converts to 0.5 uM
+    assert "0.5 uM" in prompt
+    assert "Tested in hypoxia-primed xenograft line." in prompt
+    assert "Custom TP53 reporter knockout check." in prompt
+
+    # Verify enhanced paper metrics in score_against_ground_truth
+    genes, ctrl, base, meta = eng.resolve_control_cell("tahoe", cell_idx=0)
+    out = eng.reconstruct_and_summarize(
+        "tahoe", genes, meta, f"+{genes[0]} +{genes[1]} -{genes[2]}", ctrl, base, include_all_genes=True
+    )
+    gt_lines = "\n".join(
+        f"{g},{float(base[i]) + (0.6 if i in (0, 1) else -0.5 if i == 2 else 0.0)}"
+        for i, g in enumerate(genes[:120])
+    )
+    scores = eng.score_against_ground_truth("tahoe", ctrl, base, out["all_genes"], gt_lines)
+    for key in (
+        "pearson_delta_cellgemma",
+        "pearson_delta_mean_shift",
+        "top20_pearson_delta_cellgemma",
+        "top20_pearson_delta_mean_shift",
+        "top50_pearson_delta_cellgemma",
+        "sign_accuracy_top20_pct",
+        "jaccard_top20",
+        "rmse_lfc_cellgemma",
+    ):
+        assert key in scores
+
+    # Verify /api/export_python endpoint
+    client = TestClient(app)
+    r_py = client.post(
+        "/api/export_python",
+        json={
+            "dataset": "tahoe",
+            "cell_idx": 0,
+            "items": [{"kind": "drug", "drug_name": "Aspirin", "smiles": "CC(=O)Oc1ccccc1C(=O)O", "concentration_um": 500.0, "unit": "nM"}],
+            "temperature": 0.7,
+            "max_new_tokens": 8192,
+            "baseline_overrides": {"TP53": 0.0},
+        },
+    )
+    assert r_py.status_code == 200
+    code = r_py.json()["code"]
+    assert "AutoModelForCausalLM" in code
+    assert "temperature=0.7" in code
+    assert "TP53" in code

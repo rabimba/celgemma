@@ -6,393 +6,502 @@
   <title>CellGemma · Perturbation Studio</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body data-persona="explorer" data-cb="default">
+<body data-persona="explorer" data-cb="default" data-guide="closed">
   <!-- Subtle ambient polyhedral cell background -->
   <canvas id="bg-mesh-canvas" aria-hidden="true"></canvas>
 
   <!-- Toast notifications -->
   <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
 
-  <div class="page-wrap">
-    <!-- Minimal AI-Studio style top bar -->
-    <header class="studio-header">
-      <div class="brand-wordmark">
-        <span class="brand-cell">Cell</span><span class="brand-gemma">Gemma</span>
-      </div>
-
-      <div class="header-right">
-        <div class="persona-switch" id="persona-switch" role="tablist" aria-label="Experience mode">
-          <button type="button" class="persona-btn active" role="tab" aria-selected="true" data-persona="explorer">Explorer</button>
-          <button type="button" class="persona-btn" role="tab" aria-selected="false" data-persona="biologist">Biologist</button>
-          <button type="button" class="persona-btn" role="tab" aria-selected="false" data-persona="researcher">Researcher</button>
+  <div class="workspace-shell">
+    <div class="page-wrap">
+      <!-- Minimal AI-Studio style top bar -->
+      <header class="studio-header">
+        <div class="brand-wordmark">
+          <span class="brand-cell">Cell</span><span class="brand-gemma">Gemma</span>
         </div>
 
-        <button type="button" class="pill-btn only-bio-res" id="cb-toggle-btn" aria-pressed="false" title="Colorblind-safe Blue/Orange palette">
-          CB: Off
-        </button>
-
-        <button type="button" class="pill-btn" id="backend-pill" title="Load model or configure local/remote GPU server">
-          <span class="status-dot" id="status-dot" aria-hidden="true"></span>
-          <span id="backend-label">Load Model</span>
-          <span class="sliders-icon" aria-hidden="true">⚙</span>
-        </button>
-      </div>
-    </header>
-
-    <!-- Centered Studio Hero + 2-Step Cards -->
-    <main class="studio-container">
-      <section class="hero-block">
-        <h1 class="hero-title">Perturbation Studio</h1>
-        <p class="hero-sub">Predict how a single cell's gene expression responds to a drug, genetic knockdown, cytokine, or clinical therapy.</p>
-        <div class="example-pills" id="preset-bar" aria-label="Example perturbations"></div>
-      </section>
-
-      <!-- 2-Step Guided Cards -->
-      <section class="two-step-grid" aria-label="Configure cell and perturbation">
-        <!-- Card 1: Baseline Cell -->
-        <div class="studio-card">
-          <div class="card-title-row">
-            <h2 class="card-title"><span class="card-icon" aria-hidden="true">🧬</span> 1. Baseline Cell</h2>
-            <div class="segmented" id="cell-source-toggle" role="group" aria-label="Baseline cell source">
-              <button type="button" class="seg-btn active" aria-pressed="true" data-source="sample">Sample</button>
-              <button type="button" class="seg-btn" aria-pressed="false" data-source="custom">Upload</button>
-            </div>
+        <div class="header-right">
+          <div class="persona-switch" id="persona-switch" role="tablist" aria-label="Experience mode">
+            <button type="button" class="persona-btn active" role="tab" aria-selected="true" data-persona="explorer">Explorer</button>
+            <button type="button" class="persona-btn" role="tab" aria-selected="false" data-persona="biologist">Biologist</button>
+            <button type="button" class="persona-btn" role="tab" aria-selected="false" data-persona="researcher">Researcher</button>
           </div>
 
-          <div id="sample-cell-box" class="inner-well">
-            <div class="row-between">
-              <strong id="cell-title-display">Control Cell #0</strong>
-              <div class="row-gap">
-                <button type="button" class="mini-step-btn" id="cell-prev-btn" aria-label="Previous sample cell">‹</button>
-                <button type="button" class="mini-step-btn" id="cell-next-btn" aria-label="Next sample cell">›</button>
+          <button type="button" class="pill-btn only-bio-res" id="cb-toggle-btn" aria-pressed="false" title="Colorblind-safe Blue/Orange palette">
+            CB: Off
+          </button>
+
+          <button type="button" class="pill-btn" id="guide-toggle-btn" aria-expanded="false" aria-controls="guide-drawer" title="Open contextual Guide & Explain Result sidearm">
+            <span aria-hidden="true">?</span>
+            <span>Guide</span>
+          </button>
+
+          <button type="button" class="pill-btn" id="backend-pill" title="Load model or configure local/remote GPU server">
+            <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+            <span id="backend-label">Load Model</span>
+            <span class="sliders-icon" aria-hidden="true">⚙</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Centered Studio Hero + 2-Step Cards -->
+      <main class="studio-container">
+        <section class="hero-block">
+          <h1 class="hero-title" id="hero-title">Perturbation Studio</h1>
+          <p class="hero-sub" id="hero-sub">See how a living cell reacts when exposed to a drug, gene edit, or immune signal.</p>
+          <div class="example-pills" id="preset-bar" aria-label="Example perturbations"></div>
+        </section>
+
+        <!-- 2-Step Guided Cards -->
+        <section class="two-step-grid" aria-label="Configure cell and perturbation">
+          <!-- Card 1: Baseline Cell -->
+          <div class="studio-card">
+            <div class="card-title-row">
+              <h2 class="card-title"><span class="card-icon" aria-hidden="true">🧬</span> <span id="card1-title">1. Pick a Cell</span></h2>
+              <div class="segmented" id="cell-source-toggle" role="group" aria-label="Baseline cell source">
+                <button type="button" class="seg-btn active" aria-pressed="true" data-source="sample">Sample</button>
+                <button type="button" class="seg-btn" aria-pressed="false" data-source="custom">Upload</button>
               </div>
             </div>
-            <div class="well-meta" id="cell-meta-display">Loading sample cell...</div>
-            <input type="range" id="cell-idx-slider" min="0" max="99" value="0" class="slider mt-6 only-bio-res" aria-label="Sample cell index" />
-          </div>
 
-          <div id="custom-cell-box" class="hidden">
-            <textarea id="custom-cell-text" class="textarea" rows="3" aria-label="Custom cell expression CSV, TSV, or JSON" placeholder="Paste CSV (gene,val), multi-cell matrix, or JSON {&quot;Trp53&quot;: 120}"></textarea>
-            <div class="row-between mt-6">
-              <label class="checkbox-row">
-                <input type="checkbox" id="custom-raw-counts" />
-                <span>Raw counts (norm + log1p)</span>
-              </label>
-              <select id="custom-agg-select" class="select-compact" aria-label="Matrix aggregation">
-                <option value="sum">Sum cells</option>
-                <option value="mean">Mean cells</option>
-              </select>
-            </div>
-            <div class="well-meta mt-4" id="custom-cell-status" aria-live="polite">Upload CSV/TSV/JSON or load a sample mouse cell.</div>
-          </div>
-
-          <div class="card-footer-row">
-            <label class="upload-pill-btn" tabindex="0">
-              <span>↑ Upload CSV / Matrix</span>
-              <input type="file" id="custom-cell-file" accept=".csv,.tsv,.txt,.json" class="hidden" />
-            </label>
-            <div class="row-gap">
-              <button type="button" class="link-btn" id="load-mouse-sample-btn">Load sample mouse cell</button>
-              <button type="button" class="pill-mini only-bio-res" id="species-toggle-btn" aria-pressed="false" title="Toggle Human HGNC vs Mouse MGI ortholog mode">Human</button>
-            </div>
-          </div>
-          <div id="mouse-caveat-banner" class="caveat-banner hidden">
-            <strong>Mouse Mode (MGI→HGNC):</strong> Translates mouse genes (e.g. <code>Trp53 → TP53</code>) via 18,781 official orthologs and shows mouse names in results. Exploratory via human decoders; calibrate your own in <em>Researcher Lab</em>.
-          </div>
-        </div>
-
-        <!-- Card 2: Perturbation -->
-        <div class="studio-card">
-          <div class="card-title-row">
-            <h2 class="card-title"><span class="card-icon" aria-hidden="true">⚗️</span> 2. Perturbation</h2>
-            <div class="row-gap">
-              <button type="button" class="link-btn only-bio-res hidden" id="dose-sweep-btn">Dose Sweep</button>
-              <button type="button" class="pill-mini" id="add-pert-btn">+ Combo</button>
-            </div>
-          </div>
-
-          <div id="pert-list" class="pert-list"></div>
-          <div id="compat-banner" class="compat-banner hidden" role="note"></div>
-        </div>
-      </section>
-
-      <!-- Centered Run Controls Strip -->
-      <section class="run-strip" aria-label="Inference controls">
-        <div class="config-pill-bar">
-          <label class="cfg-item">
-            <span class="cfg-lbl">Assay:</span>
-            <select id="dataset-select" class="cfg-select" aria-label="Assay and ExpressionDecoder"></select>
-          </label>
-          <span class="cfg-sep" aria-hidden="true">|</span>
-          <label class="cfg-item" title="Number of ranked baseline genes sent to Stage 1">
-            <span class="cfg-lbl">Input:</span>
-            <select id="source-topk-select" class="cfg-select" aria-label="Input gene count">
-              <option value="1000">1000 genes (Full)</option>
-              <option value="300">300 genes (Fast)</option>
-              <option value="100">100 genes (Quick)</option>
-            </select>
-          </label>
-          <span class="cfg-sep" aria-hidden="true">|</span>
-          <label class="cfg-item">
-            <span class="cfg-lbl">Predict:</span>
-            <select id="max-tokens-select" class="cfg-select" aria-label="Predicted output tokens">
-              <option value="180">180 tokens</option>
-              <option value="256">256 tokens</option>
-              <option value="512">512 tokens</option>
-              <option value="1024">1024 tokens</option>
-              <option value="8192">8192 tokens (Full)</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="cta-row">
-          <button type="button" class="cta-btn" id="run-btn">▶ Run Prediction</button>
-          <button type="button" class="cta-btn cta-stop hidden" id="stop-btn">■ Stop Generation</button>
-        </div>
-
-        <button type="button" class="adv-toggle-btn" id="adv-toggle-btn" aria-expanded="false">
-          ▸ Advanced &amp; Prompt
-        </button>
-
-        <p class="run-hint" id="stream-status-text" aria-live="polite">
-          Runs locally on your GPU (4-bit smart-ple) or via a remote 24 GB+ server. First live run loads model weights (~20s).
-        </p>
-
-        <!-- Collapsible Advanced & Prompt Drawer -->
-        <div id="adv-drawer" class="adv-drawer hidden">
-          <div class="adv-grid">
-            <div class="only-bio-res">
-              <label class="adv-lbl" for="temp-slider">Temperature: <span id="temp-val">0.0</span></label>
-              <input type="range" id="temp-slider" min="0" max="1.5" step="0.1" value="0.0" class="slider" />
-            </div>
-            <div class="only-res">
-              <label class="adv-lbl" for="seed-input">Seed</label>
-              <input type="number" id="seed-input" class="input input-sm" placeholder="auto" />
-            </div>
-            <div class="only-res">
-              <label class="adv-lbl" for="top-p-input">Top-p</label>
-              <input type="number" id="top-p-input" class="input input-sm" value="1.0" step="0.05" min="0.1" max="1.0" />
-            </div>
-            <div class="only-res">
-              <label class="adv-lbl" for="top-k-input">Top-k</label>
-              <input type="number" id="top-k-input" class="input input-sm" value="50" step="5" min="1" max="500" />
-            </div>
-            <div class="only-res">
-              <label class="adv-lbl" for="rep-pen-input">Rep Penalty</label>
-              <input type="number" id="rep-pen-input" class="input input-sm" value="1.0" step="0.05" min="1.0" max="1.5" />
-            </div>
-            <div class="adv-actions">
-              <button type="button" class="pill-mini" id="preview-prompt-btn">Inspect Full Prompt &amp; Output</button>
-            </div>
-          </div>
-          <div id="token-stream-wrap" class="token-ticker-box hidden">
-            <div class="row-between">
-              <span class="well-meta">Live Emitted Tokens</span>
-              <span class="mono-sm muted" id="metric-speed"></span>
-            </div>
-            <div class="token-stream" id="token-stream"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Below-the-Fold Results Card -->
-      <section class="results-card" aria-label="Predicted gene response">
-        <div class="results-header">
-          <div class="row-gap">
-            <h2 class="results-title">Predicted Gene Response</h2>
-            <span class="preview-badge" id="result-mode-badge">Example Preview</span>
-            <span class="mono-sm muted" id="verdict-timing"></span>
-          </div>
-
-          <div class="row-gap">
-            <div class="segmented" id="view-tab-switch" role="tablist" aria-label="Results view">
-              <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-vtab="table">Response Table</button>
-              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-vtab="cellmap">Cell Map</button>
-              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-vtab="structure">3D &amp; Scatter</button>
-              <button type="button" class="seg-btn only-bio-res" role="tab" aria-selected="false" data-vtab="compare">Compare A/B</button>
-              <button type="button" class="seg-btn only-bio-res" role="tab" aria-selected="false" data-vtab="lab">Researcher Lab</button>
-            </div>
-            <button type="button" class="pill-btn btn-sm only-bio-res" id="pin-a-btn" title="Pin current result as Condition A">Pin A</button>
-            <button type="button" class="pill-btn btn-sm" id="export-csv-btn">↓ Export CSV</button>
-          </div>
-        </div>
-
-        <!-- Plain-English Biological Summary -->
-        <div class="verdict-strip">
-          <div class="verdict-headline" id="verdict-headline" aria-live="polite">Loading preview...</div>
-          <div class="verdict-summary" id="verdict-summary"></div>
-          <div class="pathway-strip" id="pathway-strip"></div>
-        </div>
-
-        <!-- Tab 1: Clean AI-Studio Style Response Table -->
-        <div id="vtab-table" class="vtab-pane" role="tabpanel">
-          <div class="results-filter-row">
-            <div class="segmented" id="dir-pill-switch" role="group" aria-label="Direction filter">
-              <button type="button" class="seg-btn dir-up active" aria-pressed="true" data-dir="+">Upregulated ↑ (<span id="count-up-lbl">0</span>)</button>
-              <button type="button" class="seg-btn dir-down" aria-pressed="false" data-dir="-">Downregulated ↓ (<span id="count-down-lbl">0</span>)</button>
-              <button type="button" class="seg-btn" aria-pressed="false" data-dir="all">All</button>
-            </div>
-
-            <div class="row-gap">
-              <input type="text" id="gene-filter-input" class="input input-sm" style="width:180px" placeholder="Filter gene or pathway..." aria-label="Filter predicted genes" />
-              <select id="loc-filter" class="select-compact" aria-label="Filter by compartment">
-                <option value="all">All locations</option>
-                <option value="nucleus">Nucleus</option>
-                <option value="cytoplasm">Cytoplasm</option>
-                <option value="surface">Surface</option>
-              </select>
-              <span class="mono-sm muted" id="active-pert-label">Panobinostat · 0.5 uM</span>
-            </div>
-          </div>
-
-          <div id="gene-detail-card" class="gene-detail-card hidden" aria-live="polite"></div>
-
-          <div class="table-wrap">
-            <table class="studio-table">
-              <thead>
-                <tr id="gene-table-head-row">
-                  <th>Gene</th>
-                  <th>Predicted Change (LFC)</th>
-                  <th class="only-bio-res">Location</th>
-                  <th class="num-col">Predicted Expression</th>
-                </tr>
-              </thead>
-              <tbody id="gene-table-body"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Tab 2: Cell Compartment Map -->
-        <div id="vtab-cellmap" class="vtab-pane hidden" role="tabpanel">
-          <div class="canvas-stage">
-            <canvas id="cellmap-canvas" role="img" aria-label="Interactive cell compartment map showing upregulated and downregulated genes"></canvas>
-          </div>
-          <div class="well-meta">Click any glowing gene dot inside the Nucleus, Cytoplasm, or Surface Membrane to inspect its function and decomposition.</div>
-        </div>
-
-        <!-- Tab 3: 3D Structure / STRING Network + Scatter & Decomposition -->
-        <div id="vtab-structure" class="vtab-pane hidden" role="tabpanel">
-          <div class="viz-split">
-            <div class="canvas-stage">
-              <div class="canvas-tag" id="viz-stats">3D Input Structure / Network (drag to rotate)</div>
-              <canvas id="structure-canvas" role="img" aria-label="Interactive 3D molecular structure or STRING gene interaction network"></canvas>
-            </div>
-            <div class="canvas-stage only-bio-res">
-              <div class="canvas-tag">Control vs Predicted Scatter &amp; Residual Decomposition</div>
-              <canvas id="scatter-canvas" role="img" aria-label="Scatter plot of control versus predicted expression and residual decomposition"></canvas>
-            </div>
-          </div>
-        </div>
-
-        <!-- Tab 4: Compare A vs B & Dose Sweep -->
-        <div id="vtab-compare" class="vtab-pane hidden" role="tabpanel">
-          <div class="row-between">
-            <span class="well-meta" id="compare-summary">Pin any run as <strong>Condition A</strong>, then run a second condition to compare.</span>
-            <div class="row-gap">
-              <span class="mono-sm" id="compare-metrics"></span>
-              <button type="button" class="pill-mini" id="run-compare-btn" disabled>Compare A vs Current (B)</button>
-            </div>
-          </div>
-          <div id="sweep-results-box" class="inner-well hidden">
-            <strong>Dose-Response Sweep Summary</strong>
-            <div id="sweep-results-body" class="well-meta mt-4"></div>
-          </div>
-          <div class="table-wrap">
-            <table class="studio-table">
-              <thead>
-                <tr>
-                  <th>Gene</th>
-                  <th class="num-col">LFC (A)</th>
-                  <th class="num-col">LFC (B)</th>
-                  <th class="num-col">Diff (B - A)</th>
-                </tr>
-              </thead>
-              <tbody id="compare-table-body">
-                <tr><td colspan="4" class="empty-cell">No comparison computed yet.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Tab 5: Researcher Lab -->
-        <div id="vtab-lab" class="vtab-pane hidden" role="tabpanel">
-          <div class="lab-grid">
-            <div class="lab-card">
+            <div id="sample-cell-box" class="inner-well">
               <div class="row-between">
-                <h3>1. Tokenizer &amp; Hardware Diagnostics</h3>
-                <button type="button" class="pill-mini" id="run-tok-inspect-btn">Inspect Current Prompt</button>
-              </div>
-              <div class="well-meta" id="device-map-readout">Device map appears after model loads.</div>
-              <pre class="code-box code-box-sm" id="tok-inspect-out">Click "Inspect Current Prompt" to verify 282K gene-vocab single-token coverage (instant, no LLM load needed).</pre>
-            </div>
-
-            <div class="lab-card">
-              <div class="row-between">
-                <h3>2. Ground-Truth Pearson Δ Evaluator</h3>
+                <strong id="cell-title-display">Control Cell #0</strong>
                 <div class="row-gap">
-                  <label class="pill-mini" style="cursor:pointer">
-                    Upload CSV
-                    <input type="file" id="gt-file-input" accept=".csv,.tsv,.txt,.json" class="hidden" />
-                  </label>
-                  <button type="button" class="pill-mini" id="score-gt-btn">Score Current Run</button>
+                  <button type="button" class="mini-step-btn" id="cell-prev-btn" aria-label="Previous sample cell">‹</button>
+                  <button type="button" class="mini-step-btn" id="cell-next-btn" aria-label="Next sample cell">›</button>
                 </div>
               </div>
-              <div id="gt-trunc-warn" class="caveat-banner hidden">Note: Current run used &lt;2048 tokens; unemitted genes remain at the Mean-Shift baseline.</div>
-              <textarea id="gt-expr-text" class="textarea" rows="3" placeholder="Upload or paste ground-truth perturbed CSV (gene,val) or JSON..."></textarea>
-              <div class="well-meta" id="gt-score-out" aria-live="polite">Awaiting ground-truth expression profile.</div>
+              <div class="well-meta" id="cell-meta-display">Loading sample cell...</div>
+              <input type="range" id="cell-idx-slider" min="0" max="99" value="0" class="slider mt-6 only-bio-res" aria-label="Sample cell index" />
             </div>
 
-            <div class="lab-card">
-              <div class="row-between">
-                <h3>3. Train Custom Stage 2 Decoder (Mouse / New Assay)</h3>
-                <button type="button" class="pill-mini" id="dl-decoder-template-btn">↓ Template CSV</button>
-              </div>
-              <div class="grid-2">
-                <input type="text" id="train-dec-id" class="input input-sm" placeholder="decoder_id (e.g., mouse_bmdm)" />
-                <input type="text" id="train-dec-label" class="input input-sm" placeholder="Display label" />
-              </div>
-              <div class="grid-2">
-                <div>
-                  <input type="file" id="train-p1c-file" accept=".csv,.tsv,.txt,.json" class="file-input" aria-label="Pair 1 control file" />
-                  <textarea id="train-pair1-ctrl" class="textarea" rows="2" placeholder="Pair 1 Control CSV"></textarea>
-                </div>
-                <div>
-                  <input type="file" id="train-p1p-file" accept=".csv,.tsv,.txt,.json" class="file-input" aria-label="Pair 1 perturbed file" />
-                  <textarea id="train-pair1-pert" class="textarea" rows="2" placeholder="Pair 1 Perturbed CSV"></textarea>
-                </div>
-              </div>
-              <div class="grid-2">
-                <div>
-                  <input type="file" id="train-p2c-file" accept=".csv,.tsv,.txt,.json" class="file-input" aria-label="Pair 2 control file" />
-                  <textarea id="train-pair2-ctrl" class="textarea" rows="2" placeholder="Pair 2 Control CSV"></textarea>
-                </div>
-                <div>
-                  <input type="file" id="train-p2p-file" accept=".csv,.tsv,.txt,.json" class="file-input" aria-label="Pair 2 perturbed file" />
-                  <textarea id="train-pair2-pert" class="textarea" rows="2" placeholder="Pair 2 Perturbed CSV"></textarea>
+            <div id="custom-cell-box" class="hidden">
+              <textarea id="custom-cell-text" class="textarea" rows="3" aria-label="Custom cell expression CSV, TSV, or JSON" placeholder="Paste CSV (gene,val), multi-cell matrix, or JSON {&quot;Trp53&quot;: 120}"></textarea>
+              <div class="bio-matrix-controls only-bio-res mt-6">
+                <label class="checkbox-row">
+                  <input type="checkbox" id="custom-raw-counts" />
+                  <span>Raw counts (norm + log1p)</span>
+                </label>
+                <div class="row-gap">
+                  <label class="adv-lbl-inline" for="custom-target-sum">Target sum</label>
+                  <select id="custom-target-sum" class="select-compact" aria-label="Normalization target sum">
+                    <option value="10000" selected>10,000 (10k)</option>
+                    <option value="100000">100,000</option>
+                    <option value="1000000">1,000,000 (CPM)</option>
+                  </select>
+                  <select id="custom-agg-select" class="select-compact" aria-label="Matrix aggregation">
+                    <option value="sum">Sum cells</option>
+                    <option value="mean">Mean cells</option>
+                  </select>
                 </div>
               </div>
-              <div class="row-between">
-                <button type="button" class="pill-mini" id="train-dec-btn">Train &amp; Register Decoder</button>
-                <span class="well-meta" id="train-dec-status" aria-live="polite"></span>
+              <div class="row-gap only-bio-res mt-6 hidden" id="cluster-filter-row">
+                <label class="adv-lbl-inline" for="custom-cluster-select">Cell Type / Cluster:</label>
+                <select id="custom-cluster-select" class="select-compact" aria-label="Filter matrix by cell type or cluster">
+                  <option value="">All cells combined</option>
+                </select>
               </div>
+              <div class="row-gap only-bio-res mt-6 hidden" id="paralog-mode-row">
+                <label class="adv-lbl-inline" for="paralog-mode-select">Mouse 1:many paralogs:</label>
+                <select id="paralog-mode-select" class="select-compact" aria-label="Mouse to human paralog strategy">
+                  <option value="skip">Skip 1:many (Strict 1:1)</option>
+                  <option value="first">Map to first ortholog</option>
+                  <option value="split">Split evenly across paralogs</option>
+                </select>
+              </div>
+              <div class="well-meta mt-4" id="custom-cell-status" aria-live="polite">Upload CSV/TSV/JSON or load a sample mouse cell.</div>
             </div>
 
-            <div class="lab-card">
+            <!-- Biologist & Researcher: In-Silico Baseline Gene Editor -->
+            <div class="baseline-editor only-bio-res" id="baseline-editor-wrap">
               <div class="row-between">
-                <h3>4. Zero-Shot Raw Backbone Sandbox</h3>
-                <button type="button" class="pill-mini" id="run-raw-btn">Run Raw Prompt</button>
+                <span class="field-lbl" style="margin:0">In-Silico Baseline Gene Editor <span class="muted">(optional)</span></span>
+                <button type="button" class="link-btn" id="toggle-baseline-ed-btn">+ Edit Baseline Genes</button>
               </div>
+              <div id="baseline-ed-panel" class="hidden mt-6">
+                <div class="row-gap">
+                  <input type="text" id="override-gene-in" class="input input-sm mono-sm" style="width:120px" placeholder="Gene (e.g. TP53)" aria-label="Gene symbol to override in baseline" />
+                  <input type="number" id="override-val-in" class="input input-sm mono-sm" style="width:92px" step="0.2" min="0" max="20" value="0.0" aria-label="Baseline expression value (log1p)" />
+                  <button type="button" class="pill-mini" id="add-override-btn">Set Level</button>
+                  <button type="button" class="link-btn hidden" id="clear-overrides-btn">Clear</button>
+                </div>
+                <div class="well-meta mt-4">Simulates pre-existing knockdown (0.0) or overexpression (e.g. 5.0) in the starting cell before Stage 1 prompt ranking.</div>
+              </div>
+              <div id="override-chips" class="pathway-strip mt-4"></div>
+            </div>
+
+            <div class="card-footer-row">
+              <label class="upload-pill-btn only-bio-res" tabindex="0">
+                <span>↑ Upload CSV / Matrix</span>
+                <input type="file" id="custom-cell-file" accept=".csv,.tsv,.txt,.json" class="hidden" />
+              </label>
               <div class="row-gap">
-                <button type="button" class="pill-mini" id="raw-ex-annot">Ex: Cell-Type Annotation</button>
-                <button type="button" class="pill-mini" id="raw-ex-pert">Ex: Perturbation Header</button>
+                <button type="button" class="link-btn" id="load-mouse-sample-btn">Load sample mouse cell</button>
+                <button type="button" class="pill-mini only-bio-res" id="species-toggle-btn" aria-pressed="false" title="Toggle Human HGNC vs Mouse MGI ortholog mode">Human</button>
               </div>
-              <textarea id="raw-prompt-in" class="textarea" rows="3" placeholder="Test the Gemma 4 biological backbone directly with any raw prompt..."></textarea>
-              <pre class="code-box code-box-sm" id="raw-prompt-out" aria-live="polite">Raw model output will appear here.</pre>
+            </div>
+            <div id="mouse-caveat-banner" class="caveat-banner hidden">
+              <strong>Mouse Mode (MGI→HGNC):</strong> Translates mouse genes (e.g. <code>Trp53 → TP53</code>) via 18,781 official orthologs and shows mouse names in results. Exploratory via human decoders; calibrate your own under <em>Calibrate Assay</em>.
             </div>
           </div>
+
+          <!-- Card 2: Perturbation -->
+          <div class="studio-card">
+            <div class="card-title-row">
+              <h2 class="card-title"><span class="card-icon" aria-hidden="true">⚗️</span> <span id="card2-title">2. Pick a Treatment</span></h2>
+              <div class="row-gap">
+                <button type="button" class="link-btn only-bio-res hidden" id="dose-sweep-btn">Dose Sweep</button>
+                <button type="button" class="link-btn only-bio-res" id="multicell-run-btn" title="Run this treatment across 5 sample cells">Multi-Cell</button>
+                <button type="button" class="pill-mini only-bio-res" id="add-pert-btn">+ Combo</button>
+              </div>
+            </div>
+
+            <div id="pert-list" class="pert-list"></div>
+            <div id="compat-banner" class="compat-banner hidden" role="note"></div>
+          </div>
+        </section>
+
+        <!-- Centered Run Controls Strip -->
+        <section class="run-strip" aria-label="Inference controls">
+          <div class="config-pill-bar">
+            <label class="cfg-item">
+              <span class="cfg-lbl">Assay:</span>
+              <select id="dataset-select" class="cfg-select" aria-label="Assay and ExpressionDecoder"></select>
+            </label>
+            <span class="cfg-sep" aria-hidden="true">|</span>
+            <label class="cfg-item" title="Number of ranked baseline genes sent to Stage 1">
+              <span class="cfg-lbl">Input:</span>
+              <select id="source-topk-select" class="cfg-select" aria-label="Input gene count">
+                <option value="1000">1000 genes (Full)</option>
+                <option value="300">300 genes (Fast)</option>
+                <option value="100">100 genes (Quick)</option>
+              </select>
+            </label>
+            <span class="cfg-sep" aria-hidden="true">|</span>
+            <label class="cfg-item">
+              <span class="cfg-lbl">Predict:</span>
+              <select id="max-tokens-select" class="cfg-select" aria-label="Predicted output tokens">
+                <option value="180">180 tokens</option>
+                <option value="256">256 tokens</option>
+                <option value="512">512 tokens</option>
+                <option value="1024">1024 tokens</option>
+                <option value="8192">8192 tokens (Full)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="cta-row">
+            <button type="button" class="cta-btn" id="run-btn">▶ Simulate Cell</button>
+            <button type="button" class="cta-btn cta-stop hidden" id="stop-btn">■ Stop Generation</button>
+          </div>
+
+          <button type="button" class="adv-toggle-btn only-bio-res" id="adv-toggle-btn" aria-expanded="false">
+            ▸ Advanced &amp; Prompt
+          </button>
+
+          <p class="run-hint" id="stream-status-text" aria-live="polite">
+            Runs locally on your GPU (4-bit smart-ple) or via a remote 24 GB+ server. First live run loads model weights (~20s).
+          </p>
+
+          <!-- Collapsible Advanced & Prompt Drawer (Biologist + Researcher; Researcher gets ML controls + auto-open) -->
+          <div id="adv-drawer" class="adv-drawer hidden only-bio-res">
+            <div class="adv-grid">
+              <div class="only-res">
+                <label class="adv-lbl" for="temp-slider">Temperature: <span id="temp-val">0.0</span></label>
+                <input type="range" id="temp-slider" min="0" max="1.5" step="0.1" value="0.0" class="slider" />
+              </div>
+              <div class="only-res">
+                <label class="adv-lbl" for="seed-input">Seed</label>
+                <input type="number" id="seed-input" class="input input-sm" placeholder="auto" />
+              </div>
+              <div class="only-res">
+                <label class="adv-lbl" for="top-p-input">Top-p</label>
+                <input type="number" id="top-p-input" class="input input-sm" value="1.0" step="0.05" min="0.1" max="1.0" />
+              </div>
+              <div class="only-res">
+                <label class="adv-lbl" for="top-k-input">Top-k</label>
+                <input type="number" id="top-k-input" class="input input-sm" value="50" step="5" min="1" max="500" />
+              </div>
+              <div class="only-res">
+                <label class="adv-lbl" for="rep-pen-input">Rep Penalty</label>
+                <input type="number" id="rep-pen-input" class="input input-sm" value="1.0" step="0.05" min="1.0" max="1.5" />
+              </div>
+              <div class="adv-actions row-gap">
+                <button type="button" class="pill-mini only-res" id="paper-preset-btn" title="Set Model Card benchmark defaults: Temp 0.7, 1000 genes, 8192 max tokens">Apply Paper Preset (T=0.7)</button>
+                <button type="button" class="pill-mini only-res" id="export-py-btn">Export Python</button>
+                <button type="button" class="pill-mini" id="preview-prompt-btn">Inspect Full Prompt &amp; Output</button>
+              </div>
+            </div>
+            <div id="token-stream-wrap" class="token-ticker-box hidden">
+              <div class="row-between">
+                <span class="well-meta">Live Emitted Tokens</span>
+                <span class="mono-sm muted" id="metric-speed"></span>
+              </div>
+              <div class="token-stream" id="token-stream"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Below-the-Fold Results Card -->
+        <section class="results-card" aria-label="Predicted gene response">
+          <div class="results-header">
+            <div class="row-gap">
+              <h2 class="results-title">Predicted Gene Response</h2>
+              <span class="preview-badge" id="result-mode-badge">Example Preview</span>
+              <span class="mono-sm muted" id="verdict-timing"></span>
+            </div>
+
+            <div class="row-gap">
+              <div class="segmented" id="view-tab-switch" role="tablist" aria-label="Results view">
+                <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-vtab="table">Response Table</button>
+                <button type="button" class="seg-btn" role="tab" aria-selected="false" data-vtab="cellmap">Cell Map</button>
+                <button type="button" class="seg-btn" role="tab" aria-selected="false" data-vtab="structure" id="tab-structure-btn">3D View</button>
+                <button type="button" class="seg-btn only-bio-res" role="tab" aria-selected="false" data-vtab="compare">Compare A/B</button>
+                <button type="button" class="seg-btn only-bio-res" role="tab" aria-selected="false" data-vtab="lab" id="tab-lab-btn">Calibrate Assay</button>
+              </div>
+              <button type="button" class="pill-btn btn-sm only-bio-res" id="pin-a-btn" title="Pin current result as Condition A">Pin A</button>
+              <button type="button" class="pill-btn btn-sm" id="export-csv-btn">↓ Export CSV</button>
+            </div>
+          </div>
+
+          <!-- Plain-English Biological Summary -->
+          <div class="verdict-strip">
+            <div class="verdict-headline" id="verdict-headline" aria-live="polite">Loading preview...</div>
+            <div class="verdict-summary" id="verdict-summary"></div>
+            <div class="pathway-strip" id="pathway-strip"></div>
+          </div>
+
+          <!-- Tab 1: Clean AI-Studio Style Response Table -->
+          <div id="vtab-table" class="vtab-pane" role="tabpanel">
+            <div class="results-filter-row">
+              <div class="segmented" id="dir-pill-switch" role="group" aria-label="Direction filter">
+                <button type="button" class="seg-btn dir-up active" aria-pressed="true" data-dir="+">Upregulated ↑ (<span id="count-up-lbl">0</span>)</button>
+                <button type="button" class="seg-btn dir-down" aria-pressed="false" data-dir="-">Downregulated ↓ (<span id="count-down-lbl">0</span>)</button>
+                <button type="button" class="seg-btn" aria-pressed="false" data-dir="all">All</button>
+              </div>
+
+              <div class="row-gap">
+                <input type="text" id="gene-filter-input" class="input input-sm" style="width:180px" placeholder="Filter gene or pathway..." aria-label="Filter predicted genes" />
+                <select id="loc-filter" class="select-compact only-bio-res" aria-label="Filter by compartment">
+                  <option value="all">All locations</option>
+                  <option value="nucleus">Nucleus</option>
+                  <option value="cytoplasm">Cytoplasm</option>
+                  <option value="surface">Surface</option>
+                </select>
+                <span class="mono-sm muted" id="active-pert-label">Panobinostat · 0.5 uM</span>
+              </div>
+            </div>
+
+            <div id="gene-detail-card" class="gene-detail-card hidden" aria-live="polite"></div>
+
+            <div class="table-wrap">
+              <table class="studio-table">
+                <thead>
+                  <tr id="gene-table-head-row">
+                    <th>Gene</th>
+                    <th>Predicted Change (LFC)</th>
+                    <th class="only-bio-res">Location</th>
+                    <th class="num-col only-res">Ctrl</th>
+                    <th class="num-col only-res">MeanShift</th>
+                    <th class="num-col only-res">Residual</th>
+                    <th class="num-col">Predicted Expression</th>
+                  </tr>
+                </thead>
+                <tbody id="gene-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab 2: Cell Compartment Map -->
+          <div id="vtab-cellmap" class="vtab-pane hidden" role="tabpanel">
+            <div class="canvas-stage">
+              <canvas id="cellmap-canvas" role="img" aria-label="Interactive cell compartment map showing upregulated and downregulated genes"></canvas>
+            </div>
+            <div class="well-meta">Click any glowing gene dot inside the Nucleus, Cytoplasm, or Surface Membrane to inspect its function and decomposition.</div>
+          </div>
+
+          <!-- Tab 3: 3D Structure / STRING Network + Scatter & Decomposition -->
+          <div id="vtab-structure" class="vtab-pane hidden" role="tabpanel">
+            <div class="viz-split">
+              <div class="canvas-stage">
+                <div class="canvas-tag" id="viz-stats">3D Input Structure / Network (drag to rotate)</div>
+                <canvas id="structure-canvas" role="img" aria-label="Interactive 3D molecular structure or STRING gene interaction network"></canvas>
+              </div>
+              <div class="canvas-stage only-bio-res">
+                <div class="canvas-tag">Control vs Predicted Scatter &amp; Residual Decomposition</div>
+                <canvas id="scatter-canvas" role="img" aria-label="Scatter plot of control versus predicted expression and residual decomposition"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: Compare A vs B, Dose Sweep & Multi-Cell Run -->
+          <div id="vtab-compare" class="vtab-pane hidden" role="tabpanel">
+            <div class="row-between">
+              <span class="well-meta" id="compare-summary">Pin any run as <strong>Condition A</strong>, then run a second condition to compare.</span>
+              <div class="row-gap">
+                <span class="mono-sm" id="compare-metrics"></span>
+                <button type="button" class="pill-mini" id="run-compare-btn" disabled>Compare A vs Current (B)</button>
+              </div>
+            </div>
+            <div id="sweep-results-box" class="inner-well hidden">
+              <strong id="sweep-results-title">Dose-Response / Multi-Cell Summary</strong>
+              <div id="sweep-results-body" class="well-meta mt-4"></div>
+            </div>
+            <div class="table-wrap">
+              <table class="studio-table">
+                <thead>
+                  <tr>
+                    <th>Gene</th>
+                    <th class="num-col">LFC (A)</th>
+                    <th class="num-col">LFC (B)</th>
+                    <th class="num-col">Diff (B - A)</th>
+                  </tr>
+                </thead>
+                <tbody id="compare-table-body">
+                  <tr><td colspan="4" class="empty-cell">No comparison computed yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab 5: Calibrate Assay (Biologist) & Researcher Lab (Researcher) -->
+          <div id="vtab-lab" class="vtab-pane hidden" role="tabpanel">
+            <div class="lab-grid">
+              <!-- Researcher: Tokenizer 282K & Device Map -->
+              <div class="lab-card only-res">
+                <div class="row-between">
+                  <h3>1. Tokenizer (282K Vocab) &amp; Hardware</h3>
+                  <button type="button" class="pill-mini" id="run-tok-inspect-btn">Inspect Current Prompt</button>
+                </div>
+                <div class="well-meta" id="device-map-readout">Device map appears after model loads.</div>
+                <pre class="code-box code-box-sm" id="tok-inspect-out">Click "Inspect Current Prompt" to verify 282K gene-vocab single-token coverage (instant, no LLM load needed).</pre>
+              </div>
+
+              <!-- Biologist & Researcher: Ground-Truth Assay Validator / Benchmark Evaluator -->
+              <div class="lab-card">
+                <div class="row-between">
+                  <h3 id="gt-card-title">Validate Against Experimental Data</h3>
+                  <div class="row-gap">
+                    <label class="pill-mini" style="cursor:pointer">
+                      Upload CSV
+                      <input type="file" id="gt-file-input" accept=".csv,.tsv,.txt,.json" class="hidden" />
+                    </label>
+                    <button type="button" class="pill-mini" id="score-gt-btn">Score Current Run</button>
+                  </div>
+                </div>
+                <div id="gt-trunc-warn" class="caveat-banner hidden">Note: Current run used &lt;2048 tokens; unemitted genes remain at the Mean-Shift baseline.</div>
+                <textarea id="gt-expr-text" class="textarea" rows="3" placeholder="Upload or paste measured perturbed CSV (gene,val) or JSON..."></textarea>
+                <div class="well-meta" id="gt-score-out" aria-live="polite">Awaiting measured perturbed expression profile.</div>
+              </div>
+
+              <!-- Researcher: Multi-Cell / Multi-Seed Batch Stability Evaluator -->
+              <div class="lab-card only-res">
+                <div class="row-between">
+                  <h3>3. Multi-Cell / Multi-Seed Evaluator</h3>
+                  <button type="button" class="pill-mini" id="run-batch-eval-btn">Run Batch Eval</button>
+                </div>
+                <div class="grid-2">
+                  <div>
+                    <label class="adv-lbl" for="batch-cells-in">Cell Indices (CSV)</label>
+                    <input type="text" id="batch-cells-in" class="input input-sm mono-sm" value="0,1" />
+                  </div>
+                  <div>
+                    <label class="adv-lbl" for="batch-seeds-in">Seeds (CSV)</label>
+                    <input type="text" id="batch-seeds-in" class="input input-sm mono-sm" value="42,43" />
+                  </div>
+                </div>
+                <pre class="code-box code-box-sm" id="batch-eval-out" aria-live="polite">Computes pairwise Pearson correlation &amp; Jaccard stability across multiple control cells and sampling seeds.</pre>
+              </div>
+
+              <!-- Biologist & Researcher: Train Custom Stage 2 Assay Decoder (Dynamic Pairs) -->
+              <div class="lab-card">
+                <div class="row-between">
+                  <h3 id="train-dec-title">Calibrate Custom Assay / Mouse Model</h3>
+                  <div class="row-gap">
+                    <button type="button" class="pill-mini" id="add-train-pair-btn">+ Add Pair</button>
+                    <button type="button" class="pill-mini" id="dl-decoder-template-btn">↓ Template CSV</button>
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <input type="text" id="train-dec-id" class="input input-sm" placeholder="assay_id (e.g., mouse_bmdm)" />
+                  <input type="text" id="train-dec-label" class="input input-sm" placeholder="Display label (e.g., Mouse BMDM)" />
+                </div>
+                <div id="train-pairs-container" class="pert-list"></div>
+                <div class="row-between">
+                  <button type="button" class="pill-mini" id="train-dec-btn">Calibrate &amp; Register Assay</button>
+                  <span class="well-meta" id="train-dec-status" aria-live="polite"></span>
+                </div>
+              </div>
+
+              <!-- Researcher: Zero-Shot Raw Backbone Sandbox -->
+              <div class="lab-card only-res">
+                <div class="row-between">
+                  <h3>5. Zero-Shot Raw Backbone Sandbox</h3>
+                  <button type="button" class="pill-mini" id="run-raw-btn">Run Raw Prompt</button>
+                </div>
+                <div class="row-gap">
+                  <button type="button" class="pill-mini" id="raw-ex-annot">Ex: Cell-Type Annotation</button>
+                  <button type="button" class="pill-mini" id="raw-ex-pert">Ex: Perturbation Header</button>
+                </div>
+                <textarea id="raw-prompt-in" class="textarea" rows="3" placeholder="Test the Gemma 4 biological backbone directly with any raw prompt..."></textarea>
+                <pre class="code-box code-box-sm" id="raw-prompt-out" aria-live="polite">Raw model output will appear here.</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Optional Contextual Guide Sidearm Drawer (closed by default) -->
+    <aside id="guide-drawer" class="guide-drawer hidden" aria-label="Interactive CellGemma Guide">
+      <div class="guide-header">
+        <div>
+          <h2 class="guide-title">CellGemma Guide</h2>
+          <div class="well-meta" id="guide-persona-tag">Explorer Mode</div>
         </div>
-      </section>
-    </main>
+        <button type="button" class="pill-mini" id="close-guide-btn" aria-label="Close Guide sidearm">Close</button>
+      </div>
+
+      <div class="guide-body">
+        <div class="guide-card">
+          <div class="row-between">
+            <strong>Explain My Current Result</strong>
+            <button type="button" class="pill-mini" id="explain-result-btn">Analyze Run</button>
+          </div>
+          <div class="guide-explain-box mt-6" id="guide-explain-out">
+            Click <em>Analyze Run</em> for a grounded breakdown of the currently displayed genes, pathways, and model mechanics.
+          </div>
+        </div>
+
+        <div class="guide-card">
+          <strong>What You Can Do Here</strong>
+          <div class="guide-copy mt-6" id="guide-persona-copy"></div>
+        </div>
+
+        <div class="guide-card">
+          <strong>Guided Recipes (1-Click Setup)</strong>
+          <div class="guide-recipes mt-6" id="guide-recipes-list"></div>
+        </div>
+
+        <details class="guide-card">
+          <summary class="guide-summary">Quick Glossary (LFC, Mean-Shift, Pearson Δ)</summary>
+          <dl class="guide-glossary mt-6">
+            <dt>Stage 1 (+GENE / -GENE)</dt>
+            <dd>Gemma 4 predicts ranked gene shift tokens conditioned on top-1000 baseline genes and perturbation metadata.</dd>
+            <dt>Stage 2 Decoder &amp; Mean-Shift</dt>
+            <dd>Each assay MLP predicts an assay baseline shift; Stage 1 tokens add gene-specific residual fold-changes on top.</dd>
+            <dt>LFC (Log Fold Change)</dt>
+            <dd>Difference between predicted and control log-normalized expression (positive = upregulated, negative = downregulated).</dd>
+            <dt>Pearson Δ</dt>
+            <dd>Correlation between predicted perturbation shift (Pred − Ctrl) and true shift (True − Ctrl), vs Mean-Shift alone.</dd>
+            <dt>MGI → HGNC (Mouse Mode)</dt>
+            <dd>Translates Mouse symbols (<code>Trp53</code>) to Human orthologs (<code>TP53</code>) across 18,781 MGI pairs for inference.</dd>
+          </dl>
+        </details>
+      </div>
+    </aside>
   </div>
 
   <!-- Prompt & Raw Output Modal -->
@@ -406,10 +515,12 @@
         </div>
       </div>
       <div class="modal-body">
-        <div class="well-meta">Exact Prompt Sent to CellGemma</div>
+        <div class="well-meta" id="prompt-modal-subtitle">Exact Prompt Sent to CellGemma</div>
         <pre class="code-box" id="modal-prompt-text"></pre>
-        <div class="well-meta mt-8">Raw Stage 1 Output (+GENE / -GENE)</div>
-        <pre class="code-box code-box-sm" id="modal-raw-output"></pre>
+        <div id="modal-raw-wrap">
+          <div class="well-meta mt-8">Raw Stage 1 Output (+GENE / -GENE)</div>
+          <pre class="code-box code-box-sm" id="modal-raw-output"></pre>
+        </div>
       </div>
     </div>
   </div>

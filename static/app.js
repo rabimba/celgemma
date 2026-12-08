@@ -17,9 +17,63 @@
     tisch: "TISCH2 Clinical Cohorts",
   };
 
+  const PERSONA_META = {
+    explorer: {
+      heroSub: "See how a living cell reacts when exposed to a drug, gene edit, or immune signal.",
+      card1Title: "1. Pick a Cell",
+      card2Title: "2. Pick a Treatment",
+      runLabel: "▶ Simulate Cell",
+      structureTab: "3D View",
+      labTab: "Calibrate Assay",
+      gtTitle: "Check Against Real Data",
+      trainTitle: "Calibrate Custom Assay",
+      guideTag: "Explorer Mode · Plain-English Simulation",
+      guideBullets: [
+        "Pick one of the example buttons above or choose a sample human/mouse cell.",
+        "Switch between Small Molecule, Gene Knockdown, Cytokine, or Clinical treatments.",
+        "Click Simulate Cell to watch gene activity changes unfold in the table and Cell Map.",
+      ],
+    },
+    biologist: {
+      heroSub: "Customize species orthologs, single-cell matrix filters, baseline gene knockouts, drug doses, and assay decoders.",
+      card1Title: "1. Baseline Cell & Species",
+      card2Title: "2. Perturbation & Context",
+      runLabel: "▶ Run Perturbation",
+      structureTab: "3D & Scatter",
+      labTab: "Calibrate Assay",
+      gtTitle: "Validate Against Experimental Data",
+      trainTitle: "Calibrate Custom Assay / Mouse Model",
+      guideTag: "Biologist Mode · Full Wet-Lab Customization",
+      guideBullets: [
+        "Upload single-cell CSV/TSV/JSON or filter multi-cell matrices by cluster/cell-type with custom target_sum.",
+        "Use In-Silico Baseline Gene Editor to knock out (0.0) or overexpress genes in the starting cell.",
+        "Toggle Mouse (MGI→HGNC) with strict/first/split paralog mapping, adjust dose units (nM/uM/mM), and add custom gene or compound notes.",
+        "Use Dose Sweep, Multi-Cell run, Compare A/B, or Calibrate Assay to adapt Stage 2 to your own lab protocol.",
+      ],
+    },
+    researcher: {
+      heroSub: "Inspect 282K gene tokens, prompt assembly, Mean-Shift vs Residual decomposition, ground-truth Pearson Δ benchmarks, and multi-seed stability.",
+      card1Title: "1. Source Expression Context",
+      card2Title: "2. <PERTURBATION> Protocol",
+      runLabel: "▶ Run Stage 1 + Stage 2",
+      structureTab: "3D & Scatter",
+      labTab: "Researcher Lab",
+      gtTitle: "2. Benchmark Pearson Δ Evaluator",
+      trainTitle: "4. Train Custom Stage 2 MLP",
+      guideTag: "Researcher Mode · Benchmark & Internals",
+      guideBullets: [
+        "Inspect the exact Stage 1 Gemma 4 prompt and emitted +GENE/-GENE residual tokens.",
+        "Use Apply Paper Preset (T=0.7, Full 8192) or vary Seed/Top-p/Top-k/Rep Penalty in Advanced.",
+        "Table shows full decomposition: Pred = Ctrl + MeanShift + Residual (decoded via Stage 2 MLP).",
+        "Benchmark with Pearson Δ, Top-20/50 DEG Pearson Δ, Sign Match %, Jaccard@20, Batch Multi-Seed Eval, or Export Python.",
+      ],
+    },
+  };
+
   const state = {
     persona: localStorage.getItem("cg_persona") || "explorer",
     cbSafe: localStorage.getItem("cg_cb_safe") === "1",
+    guideOpen: false,
     datasets: [],
     presets: [],
     curatedDrugs: [],
@@ -31,6 +85,11 @@
     customExprText: "",
     customRawCounts: false,
     customAggregate: "sum",
+    customParalogMode: "skip",
+    customTargetSum: 10000,
+    customClusterValue: "",
+    availableClusters: [],
+    baselineOverrides: {},
     items: [
       {
         kind: "drug",
@@ -38,6 +97,8 @@
         resolved_drug_name: "Panobinostat",
         smiles: "Cc1[nH]c2ccccc2c1CCNCc1ccc(/C=C/C(=O)NO)cc1",
         concentration_um: 0.5,
+        unit: "uM",
+        custom_kg_text: "",
       },
     ],
     sourceTopK: 1000,
@@ -58,6 +119,10 @@
     abortController: null,
     lastFocusEl: null,
     backendConfig: { mode: "local", remote_url: "", has_api_key: false },
+    trainPairs: [
+      { ctrl: "", pert: "" },
+      { ctrl: "", pert: "" },
+    ],
   };
 
   const $ = (id) => document.getElementById(id);
@@ -96,7 +161,7 @@
     const canvas = $("bg-mesh-canvas");
     const ctx = canvas.getContext("2d");
     const polys = Array.from({ length: 18 }, (_, i) => ({
-      x: (i * 0.618 % 1) * window.innerWidth,
+      x: ((i * 0.618) % 1) * window.innerWidth,
       y: ((i * 0.381 + 0.2) % 1) * window.innerHeight,
       r: 36 + (i % 4) * 18,
       rot: i * 0.7,
@@ -123,7 +188,6 @@
         ctx.closePath();
         ctx.stroke();
 
-        // Inner faceted spokes for 3D polyhedral feel
         ctx.beginPath();
         pts.forEach(([x, y], idx) => {
           if (idx % 2 === 0) {
@@ -138,7 +202,14 @@
     draw();
   }
 
+  function setAdvDrawerOpen(open) {
+    $("adv-drawer").classList.toggle("hidden", !open);
+    $("adv-toggle-btn").setAttribute("aria-expanded", String(open));
+    $("adv-toggle-btn").textContent = open ? "▾ Advanced & Prompt" : "▸ Advanced & Prompt";
+  }
+
   function setPersona(persona) {
+    if (!PERSONA_META[persona]) persona = "explorer";
     state.persona = persona;
     localStorage.setItem("cg_persona", persona);
     document.body.setAttribute("data-persona", persona);
@@ -147,11 +218,47 @@
       b.classList.toggle("active", active);
       b.setAttribute("aria-selected", String(active));
     });
+
+    const m = PERSONA_META[persona];
+    $("hero-sub").textContent = m.heroSub;
+    $("card1-title").textContent = m.card1Title;
+    $("card2-title").textContent = m.card2Title;
+    $("run-btn").textContent = m.runLabel;
+    $("tab-structure-btn").textContent = m.structureTab;
+    $("tab-lab-btn").textContent = m.labTab;
+    $("gt-card-title").textContent = m.gtTitle;
+    $("train-dec-title").textContent = m.trainTitle;
+
+    // Raw metadata mode is Researcher-only
+    if (persona !== "researcher") {
+      state.items = state.items.map((it) =>
+        it.kind === "raw"
+          ? {
+              kind: "drug",
+              drug_name: "Panobinostat",
+              resolved_drug_name: "Panobinostat",
+              smiles: "Cc1[nH]c2ccccc2c1CCNCc1ccc(/C=C/C(=O)NO)cc1",
+              concentration_um: 0.5,
+              unit: "uM",
+              custom_kg_text: "",
+            }
+          : it
+      );
+      if (state.cellSource === "custom" && persona === "explorer") {
+        // Keep uploaded cell if loaded via sample mouse button, just don't break Explorer
+      }
+    }
+
+    // Auto-expand Advanced & Prompt for Researcher; collapse for Biologist/Explorer
+    setAdvDrawerOpen(persona === "researcher");
+
     populateDatasets();
     if (persona === "explorer" && (state.viewTab === "compare" || state.viewTab === "lab")) {
       setViewTab("table");
     }
+    renderPerturbationList();
     renderGeneTable();
+    renderGuideContent();
   }
 
   function setColorblindMode(safe) {
@@ -203,11 +310,16 @@
     state.cellIdx = p.cell_idx ?? 0;
     state.cellSource = "sample";
     state.species = "human";
-    state.items = JSON.parse(JSON.stringify(p.items)).map((it) =>
-      it.kind === "drug" ? { ...it, resolved_drug_name: it.drug_name } : it
-    );
+    state.baselineOverrides = {};
+    state.items = JSON.parse(JSON.stringify(p.items)).map((it) => ({
+      unit: "uM",
+      custom_kg_text: "",
+      ...it,
+      ...(it.kind === "drug" ? { resolved_drug_name: it.drug_name } : {}),
+    }));
     $("dataset-select").value = state.dataset;
     $("cell-idx-slider").value = String(state.cellIdx);
+    renderBaselineOverrides();
     updateCellSourceToggle();
     updateSpeciesUI();
     updateCompatibilityBanner();
@@ -223,9 +335,10 @@
     state.datasets.forEach((d) => {
       const opt = document.createElement("option");
       opt.value = d.id;
-      opt.textContent = state.persona === "explorer" && EXPLORER_DATASET_LABELS[d.id]
-        ? EXPLORER_DATASET_LABELS[d.id]
-        : d.label;
+      opt.textContent =
+        state.persona === "explorer" && EXPLORER_DATASET_LABELS[d.id]
+          ? EXPLORER_DATASET_LABELS[d.id]
+          : d.label;
       sel.appendChild(opt);
     });
     sel.value = state.dataset;
@@ -259,13 +372,14 @@
         item.drug_name = hit.name;
         item.resolved_drug_name = hit.name;
         item.smiles = hit.smiles;
-        item.concentration_um = hit.default_um || item.concentration_um;
+        item.concentration_um = hit.default_um || item.concentration_um || 0.5;
+        item.unit = item.unit || "uM";
         renderPerturbationList();
         if (idx === 0) refreshVizFromPrimary();
         showToast(`Selected ${hit.name} (${hit.moa})`);
         return true;
       }
-      showToast(`"${q}" not found — open Advanced & Prompt to paste custom SMILES.`, true);
+      showToast(`"${q}" not found — paste SMILES directly in the perturbation card.`, true);
       return false;
     } catch (e) {
       showToast(e.message, true);
@@ -276,23 +390,28 @@
   function renderPerturbationList() {
     const list = $("pert-list");
     list.innerHTML = "";
+    const allowRaw = state.persona === "researcher";
+    const isRich = state.persona !== "explorer";
+
+    const kindOptions = [
+      ["drug", "Small Molecule"],
+      ["crispr", "Gene Knockdown"],
+      ["cytokine", "Cytokine"],
+      ["clinical", "Clinical"],
+    ];
+    if (allowRaw) kindOptions.push(["raw", "Raw Metadata"]);
+
     state.items.forEach((item, idx) => {
       const block = document.createElement("div");
       block.className = `pert-block${idx > 0 ? " pert-divider" : ""}`;
 
-      // Mode pills for first item, compact select + remove for combo items
       const topRow = document.createElement("div");
       topRow.className = "row-between";
 
       if (idx === 0) {
         const seg = document.createElement("div");
         seg.className = "segmented";
-        [
-          ["drug", "Small Molecule"],
-          ["crispr", "Gene Knockdown"],
-          ["cytokine", "Cytokine"],
-          ["clinical", "Clinical"],
-        ].forEach(([k, lbl]) => {
+        kindOptions.forEach(([k, lbl]) => {
           const b = document.createElement("button");
           b.type = "button";
           b.className = `seg-btn${item.kind === k ? " active" : ""}`;
@@ -304,7 +423,7 @@
       } else {
         const kindSel = document.createElement("select");
         kindSel.className = "select-compact";
-        [["drug", "Small Molecule"], ["crispr", "Gene Knockdown"], ["cytokine", "Cytokine"], ["clinical", "Clinical"]].forEach(([k, lbl]) => {
+        kindOptions.forEach(([k, lbl]) => {
           const o = document.createElement("option");
           o.value = k;
           o.textContent = lbl;
@@ -374,12 +493,12 @@
 
         const moaLine = document.createElement("div");
         moaLine.className = "well-meta";
-        moaLine.textContent = match ? `Mechanism: ${match.moa}` : "Custom SMILES (edit in Advanced & Prompt)";
+        moaLine.textContent = match ? `Mechanism: ${match.moa}` : "Custom compound / SMILES";
 
         compSel.addEventListener("change", () => {
           if (compSel.value === "__custom__") {
             customRow.classList.remove("hidden");
-            moaLine.textContent = "Type a drug name & click Find, or paste SMILES in Advanced.";
+            moaLine.textContent = "Type a drug name & click Find, or paste SMILES below.";
           } else {
             const d = state.curatedDrugs.find((x) => x.name === compSel.value);
             if (d) {
@@ -387,6 +506,7 @@
               item.resolved_drug_name = d.name;
               item.smiles = d.smiles;
               item.concentration_um = d.default_um;
+              item.unit = item.unit || "uM";
               renderPerturbationList();
               if (idx === 0) refreshVizFromPrimary();
             }
@@ -398,35 +518,71 @@
         const doseCol = document.createElement("div");
         const doseLbl = document.createElement("label");
         doseLbl.className = "field-lbl";
-        doseLbl.textContent = "Dose";
-        const doseSel = document.createElement("select");
-        doseSel.className = "input input-sm";
-        doseSel.setAttribute("aria-label", "Compound dose");
-        [0.05, 0.1, 0.5, 1.0, 5.0, 10.0].forEach((v) => {
-          const o = document.createElement("option");
-          o.value = String(v);
-          o.textContent = `${v} uM`;
-          doseSel.appendChild(o);
-        });
-        doseSel.value = String(item.concentration_um ?? 0.5);
-        doseSel.addEventListener("change", () => {
-          item.concentration_um = parseFloat(doseSel.value) || 0.5;
-        });
-        doseCol.append(doseLbl, doseSel);
+        doseLbl.textContent = isRich ? "Dose & Unit" : "Dose";
+
+        if (isRich) {
+          const doseRow = document.createElement("div");
+          doseRow.className = "row-gap";
+          const doseNum = document.createElement("input");
+          doseNum.type = "number";
+          doseNum.step = "any";
+          doseNum.min = "0.0001";
+          doseNum.className = "input input-sm mono-sm";
+          doseNum.style.flex = "1";
+          doseNum.value = String(item.concentration_um ?? 0.5);
+          doseNum.setAttribute("aria-label", "Compound concentration value");
+          doseNum.addEventListener("change", () => {
+            item.concentration_um = parseFloat(doseNum.value) || 0.5;
+          });
+
+          const unitSel = document.createElement("select");
+          unitSel.className = "select-compact";
+          unitSel.setAttribute("aria-label", "Concentration unit");
+          ["uM", "nM", "mM"].forEach((u) => {
+            const o = document.createElement("option");
+            o.value = u;
+            o.textContent = u;
+            unitSel.appendChild(o);
+          });
+          unitSel.value = item.unit || "uM";
+          unitSel.addEventListener("change", () => {
+            item.unit = unitSel.value;
+          });
+          doseRow.append(doseNum, unitSel);
+          doseCol.append(doseLbl, doseRow);
+        } else {
+          const doseSel = document.createElement("select");
+          doseSel.className = "input input-sm";
+          doseSel.setAttribute("aria-label", "Compound dose");
+          [0.05, 0.1, 0.5, 1.0, 5.0, 10.0].forEach((v) => {
+            const o = document.createElement("option");
+            o.value = String(v);
+            o.textContent = `${v} uM`;
+            doseSel.appendChild(o);
+          });
+          doseSel.value = String(item.concentration_um ?? 0.5);
+          doseSel.addEventListener("change", () => {
+            item.concentration_um = parseFloat(doseSel.value) || 0.5;
+          });
+          doseCol.append(doseLbl, doseSel);
+        }
 
         grid.append(compCol, doseCol);
+        block.append(grid, customRow, moaLine);
 
-        const smilesIn = document.createElement("input");
-        smilesIn.className = "input input-sm mono-sm only-bio-res";
-        smilesIn.placeholder = "SMILES";
-        smilesIn.value = item.smiles || "";
-        smilesIn.setAttribute("aria-label", "SMILES structure");
-        smilesIn.addEventListener("change", () => {
-          item.smiles = smilesIn.value;
-          if (idx === 0) refreshVizFromPrimary();
-        });
-
-        block.append(grid, customRow, moaLine, smilesIn);
+        if (isRich) {
+          const smilesIn = document.createElement("input");
+          smilesIn.className = "input input-sm mono-sm";
+          smilesIn.placeholder = "SMILES";
+          smilesIn.value = item.smiles || "";
+          smilesIn.setAttribute("aria-label", "SMILES structure");
+          smilesIn.addEventListener("change", () => {
+            item.smiles = smilesIn.value;
+            if (idx === 0) refreshVizFromPrimary();
+          });
+          block.appendChild(smilesIn);
+          block.appendChild(buildCustomKgDetails(item, "Optional custom compound description / target note"));
+        }
       } else if (item.kind === "crispr" || item.kind === "cytokine") {
         const wrap = document.createElement("div");
         wrap.className = "autocomplete-wrap";
@@ -453,7 +609,9 @@
           }
           acTimer = setTimeout(async () => {
             try {
-              const res = await apiJson(`/api/genes/search?q=${encodeURIComponent(q)}&species=${encodeURIComponent(state.species)}`);
+              const res = await apiJson(
+                `/api/genes/search?q=${encodeURIComponent(q)}&species=${encodeURIComponent(state.species)}`
+              );
               menu.innerHTML = "";
               if (!res.results?.length) {
                 menu.classList.add("hidden");
@@ -481,7 +639,9 @@
           item.gene = geneIn.value.trim();
           if (state.species === "mouse" && item.gene) {
             const tr = await apiJson(`/api/genes/translate?gene=${encodeURIComponent(item.gene)}`);
-            note.textContent = tr.human_symbol ? `MGI map: ${item.gene} → ${tr.human_symbol}` : `No 1:1 human ortholog for ${item.gene}`;
+            note.textContent = tr.human_symbol
+              ? `MGI map: ${item.gene} → ${tr.human_symbol}`
+              : `No 1:1 human ortholog for ${item.gene}`;
           } else {
             item.gene = item.gene.toUpperCase();
             geneIn.value = item.gene;
@@ -507,6 +667,21 @@
           chips.appendChild(c);
         });
         block.append(wrap, note, chips);
+
+        if (isRich) {
+          block.appendChild(buildCustomKgDetails(item, "Override / custom functional gene description (optional)"));
+        }
+      } else if (item.kind === "raw") {
+        const lbl = document.createElement("label");
+        lbl.className = "field-lbl";
+        lbl.textContent = "Raw <PERTURBATION> Metadata Block";
+        const ta = document.createElement("textarea");
+        ta.className = "textarea";
+        ta.rows = 4;
+        ta.value = item.raw_text || "";
+        ta.placeholder = "Type arbitrary perturbation metadata lines sent inside <PERTURBATION>...</PERTURBATION>";
+        ta.addEventListener("input", () => (item.raw_text = ta.value));
+        block.append(lbl, ta);
       } else {
         const lbl = document.createElement("label");
         lbl.className = "field-lbl";
@@ -523,6 +698,22 @@
     });
   }
 
+  function buildCustomKgDetails(item, label) {
+    const det = document.createElement("details");
+    det.className = "custom-kg-details";
+    if (item.custom_kg_text) det.open = true;
+    const sum = document.createElement("summary");
+    sum.textContent = `+ ${label}`;
+    const ta = document.createElement("textarea");
+    ta.className = "textarea mt-4";
+    ta.rows = 2;
+    ta.placeholder = "Inject pathway/function context into the <PERTURBATION> block...";
+    ta.value = item.custom_kg_text || "";
+    ta.addEventListener("input", () => (item.custom_kg_text = ta.value));
+    det.append(sum, ta);
+    return det;
+  }
+
   function switchPertKind(idx, k) {
     if (k === "drug") {
       state.items[idx] = {
@@ -531,11 +722,26 @@
         resolved_drug_name: "Panobinostat",
         smiles: "Cc1[nH]c2ccccc2c1CCNCc1ccc(/C=C/C(=O)NO)cc1",
         concentration_um: 0.5,
+        unit: "uM",
+        custom_kg_text: "",
       };
     } else if (k === "crispr") {
-      state.items[idx] = { kind: "crispr", gene: state.species === "mouse" ? "Trp53" : "MYC" };
+      state.items[idx] = {
+        kind: "crispr",
+        gene: state.species === "mouse" ? "Trp53" : "MYC",
+        custom_kg_text: "",
+      };
     } else if (k === "cytokine") {
-      state.items[idx] = { kind: "cytokine", gene: state.species === "mouse" ? "Ifng" : "IFNG" };
+      state.items[idx] = {
+        kind: "cytokine",
+        gene: state.species === "mouse" ? "Ifng" : "IFNG",
+        custom_kg_text: "",
+      };
+    } else if (k === "raw") {
+      state.items[idx] = {
+        kind: "raw",
+        raw_text: "Perturbation_type: Drug\nCompound: Custom\nConcentration: 1.0 uM\nTarget: HDAC inhibition",
+      };
     } else {
       state.items[idx] = { kind: "clinical", treatment: "anti-PD-1 immunotherapy" };
     }
@@ -560,6 +766,31 @@
     btn.setAttribute("aria-pressed", String(isMouse));
     btn.textContent = isMouse ? "Mouse (MGI→HGNC)" : "Human";
     $("mouse-caveat-banner").classList.toggle("hidden", !isMouse);
+    $("paralog-mode-row").classList.toggle("hidden", !isMouse);
+  }
+
+  function renderBaselineOverrides() {
+    const wrap = $("override-chips");
+    const keys = Object.keys(state.baselineOverrides);
+    $("clear-overrides-btn").classList.toggle("hidden", keys.length === 0);
+    wrap.innerHTML = "";
+    keys.forEach((g) => {
+      const chip = document.createElement("span");
+      chip.className = "pathway-chip";
+      chip.innerHTML = `<code>${g}=${Number(state.baselineOverrides[g]).toFixed(2)}</code> `;
+      const xBtn = document.createElement("button");
+      xBtn.type = "button";
+      xBtn.className = "link-btn";
+      xBtn.style.padding = "0 2px";
+      xBtn.setAttribute("aria-label", `Remove baseline override for ${g}`);
+      xBtn.textContent = "×";
+      xBtn.addEventListener("click", () => {
+        delete state.baselineOverrides[g];
+        renderBaselineOverrides();
+      });
+      chip.appendChild(xBtn);
+      wrap.appendChild(chip);
+    });
   }
 
   async function refreshCellSummary() {
@@ -590,7 +821,7 @@
         $("viz-stats").textContent = `${data.gene} STRING hub (${data.total_edges} edges)`;
       } else {
         state.vizData = { mode: "none", nodes: [], edges: [] };
-        $("viz-stats").textContent = "Clinical / text perturbation";
+        $("viz-stats").textContent = "Clinical / raw perturbation";
       }
       if (state.viewTab === "structure") drawStructure();
     } catch (_) {}
@@ -617,8 +848,8 @@
     $("active-pert-label").textContent = isPreview
       ? "Panobinostat · 0.5 uM"
       : primary?.kind === "drug"
-      ? `${primary.drug_name} · ${primary.concentration_um} uM`
-      : primary?.gene || primary?.treatment || state.dataset;
+      ? `${primary.drug_name} · ${primary.concentration_um} ${primary.unit || "uM"}`
+      : primary?.gene || primary?.treatment || (primary?.kind === "raw" ? "Raw Block" : state.dataset);
 
     if (resState.verdict) {
       $("verdict-headline").textContent = resState.verdict.headline;
@@ -641,20 +872,24 @@
 
   function renderGeneTable() {
     const tbody = $("gene-table-body");
-    const genes = (state.lastResult && (state.lastResult.all_genes || [...(state.lastResult.top_up || []), ...(state.lastResult.top_down || [])])) || [];
+    const genes =
+      (state.lastResult && (state.lastResult.all_genes || [...(state.lastResult.top_up || []), ...(state.lastResult.top_down || [])])) ||
+      [];
     const q = $("gene-filter-input").value.trim().toUpperCase();
     const loc = $("loc-filter").value;
 
     const filtered = genes.filter((g) => {
       if (state.dirFilter !== "all" && !g.sym.startsWith(state.dirFilter)) return false;
-      if (loc !== "all" && g.loc !== loc) return false;
+      if (state.persona !== "explorer" && loc !== "all" && g.loc !== loc) return false;
       const mMatch = (g.mouse_gene || "").toUpperCase().includes(q);
-      if (q && !g.gene.includes(q) && !mMatch && !g.nick.toUpperCase().includes(q) && !(g.pathway || "").toUpperCase().includes(q)) return false;
+      if (q && !g.gene.includes(q) && !mMatch && !g.nick.toUpperCase().includes(q) && !(g.pathway || "").toUpperCase().includes(q)) {
+        return false;
+      }
       return true;
     });
 
     if (!filtered.length) {
-      tbody.innerHTML = `<tr><td colspan="4" class="empty-cell">No matching genes in this filter.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No matching genes in this filter.</td></tr>`;
       return;
     }
 
@@ -666,6 +901,8 @@
       const isUp = g.sym.startsWith("+");
       const pct = Math.min(100, Math.round((Math.abs(g.lfc) / maxAbs) * 100));
       const signStr = g.lfc >= 0 ? `+${g.lfc.toFixed(2)}` : g.lfc.toFixed(2);
+      const msStr = g.mean_shift >= 0 ? `+${g.mean_shift.toFixed(2)}` : g.mean_shift.toFixed(2);
+      const resStr = g.residual >= 0 ? `+${g.residual.toFixed(2)}` : g.residual.toFixed(2);
       tr.innerHTML = `
         <td><strong>${formatGeneDisplay(g)}</strong><div class="well-meta">${g.nick}</div></td>
         <td>
@@ -675,6 +912,9 @@
           </div>
         </td>
         <td class="only-bio-res muted">${g.loc}</td>
+        <td class="num-col only-res muted">${g.ctrl_expr.toFixed(2)}</td>
+        <td class="num-col only-res muted">${msStr}</td>
+        <td class="num-col only-res ${g.residual >= 0 ? "up" : "down"}">${resStr}</td>
         <td class="num-col">${g.pred_expr.toFixed(2)}</td>
       `;
       tr.addEventListener("click", () => selectGene(g));
@@ -694,10 +934,14 @@
     card.classList.remove("hidden");
     const mouseTag = g.mouse_gene ? ` · Mouse: <strong>${g.mouse_gene}</strong>` : "";
     const partners = g.partners?.length ? ` | Partners: ${g.partners.join(", ")}` : "";
+    const decomp =
+      state.persona === "explorer"
+        ? `Baseline ${g.ctrl_expr.toFixed(2)} → Predicted ${g.pred_expr.toFixed(2)} (${g.lfc >= 0 ? "+" : ""}${g.lfc.toFixed(2)} LFC)`
+        : `Ctrl ${g.ctrl_expr.toFixed(3)} → MeanShift ${g.mean_shift >= 0 ? "+" : ""}${g.mean_shift.toFixed(3)} → Residual ${g.residual >= 0 ? "+" : ""}${g.residual.toFixed(3)} → Pred ${g.pred_expr.toFixed(3)}`;
     card.innerHTML = `
       <strong>${g.sym}</strong>${mouseTag} · <em>${g.nick}</em> (${g.loc}, ${g.pathway})<br/>
       <span class="muted">${g.desc}${partners}</span><br/>
-      <span class="mono-sm">Ctrl ${g.ctrl_expr.toFixed(3)} → MeanShift ${g.mean_shift >= 0 ? "+" : ""}${g.mean_shift.toFixed(3)} → Residual ${g.residual >= 0 ? "+" : ""}${g.residual.toFixed(3)} → Pred ${g.pred_expr.toFixed(3)}</span>
+      <span class="mono-sm">${decomp}</span>
     `;
     if (state.viewTab === "cellmap") drawCellMap();
     if (state.viewTab === "structure") drawScatter();
@@ -927,26 +1171,31 @@
     });
   }
 
-  function buildPredictPayload(overrideConc = null) {
+  function buildPredictPayload(overrideConc = null, overrideCellIdx = null) {
     const seedRaw = $("seed-input").value.trim();
     const itemsCopy = JSON.parse(JSON.stringify(state.items));
     if (overrideConc !== null && itemsCopy[0]?.kind === "drug") {
       itemsCopy[0].concentration_um = overrideConc;
     }
+    const overridesObj = Object.keys(state.baselineOverrides).length ? { ...state.baselineOverrides } : null;
     return {
       dataset: state.dataset,
-      cell_idx: state.cellIdx,
+      cell_idx: overrideCellIdx !== null ? overrideCellIdx : state.cellIdx,
       items: itemsCopy,
       max_new_tokens: state.maxNewTokens,
-      temperature: state.temperature,
-      top_p: parseFloat($("top-p-input").value) || 1.0,
-      top_k: parseInt($("top-k-input").value, 10) || 50,
-      repetition_penalty: parseFloat($("rep-pen-input").value) || 1.0,
-      seed: seedRaw ? parseInt(seedRaw, 10) : null,
+      temperature: state.persona === "researcher" ? state.temperature : 0.0,
+      top_p: state.persona === "researcher" ? parseFloat($("top-p-input").value) || 1.0 : 1.0,
+      top_k: state.persona === "researcher" ? parseInt($("top-k-input").value, 10) || 50 : 50,
+      repetition_penalty: state.persona === "researcher" ? parseFloat($("rep-pen-input").value) || 1.0 : 1.0,
+      seed: state.persona === "researcher" && seedRaw ? parseInt(seedRaw, 10) : null,
       custom_expression_text: state.cellSource === "custom" ? state.customExprText : null,
       custom_is_raw_counts: state.customRawCounts,
       custom_species: state.species,
       custom_aggregate: state.customAggregate,
+      custom_paralog_mode: state.customParalogMode,
+      custom_target_sum: state.customTargetSum,
+      custom_cluster_value: state.customClusterValue || null,
+      baseline_overrides: overridesObj,
       source_top_k: state.sourceTopK,
     };
   }
@@ -1032,8 +1281,10 @@
   async function runDoseSweep() {
     if (state.abortController) return;
     const doses = [0.05, 0.1, 0.5, 1.0, 5.0];
+    const unit = state.items[0]?.unit || "uM";
     setViewTab("compare");
     $("sweep-results-box").classList.remove("hidden");
+    $("sweep-results-title").textContent = "Dose-Response Sweep Summary";
     $("sweep-results-body").textContent = "Starting 5-dose sweep...";
     const rows = [];
     for (const d of doses) {
@@ -1041,7 +1292,25 @@
       if (!ev?.state) break;
       const topUp = (ev.state.top_up || []).slice(0, 3).map((g) => g.sym).join(", ");
       const topDn = (ev.state.top_down || []).slice(0, 3).map((g) => g.sym).join(", ");
-      rows.push(`<div><strong>${d} uM:</strong> ${ev.state.count_up}↑ / ${ev.state.count_down}↓ · ${topUp} | ${topDn}</div>`);
+      rows.push(`<div><strong>${d} ${unit}:</strong> ${ev.state.count_up}↑ / ${ev.state.count_down}↓ · ${topUp} | ${topDn}</div>`);
+      $("sweep-results-body").innerHTML = rows.join("");
+    }
+  }
+
+  async function runMultiCellPopulation() {
+    if (state.abortController) return;
+    const cells = [0, 1, 2, 3, 4];
+    setViewTab("compare");
+    $("sweep-results-box").classList.remove("hidden");
+    $("sweep-results-title").textContent = "Multi-Cell Population Summary (Cells #0–#4)";
+    $("sweep-results-body").textContent = "Running perturbation across 5 sample control cells...";
+    const rows = [];
+    for (const cIdx of cells) {
+      const ev = await runSingleStream(buildPredictPayload(null, cIdx));
+      if (!ev?.state) break;
+      const topUp = (ev.state.top_up || []).slice(0, 3).map((g) => g.sym).join(", ");
+      const topDn = (ev.state.top_down || []).slice(0, 3).map((g) => g.sym).join(", ");
+      rows.push(`<div><strong>Cell #${cIdx}:</strong> ${ev.state.count_up}↑ / ${ev.state.count_down}↓ · ${topUp} | ${topDn}</div>`);
       $("sweep-results-body").innerHTML = rows.join("");
     }
   }
@@ -1052,12 +1321,14 @@
     const bMap = Object.fromEntries((state.lastResult.all_genes || []).map((g) => [g.gene, g]));
     const union = Array.from(new Set([...Object.keys(aMap), ...Object.keys(bMap)]));
     const inter = union.filter((g) => aMap[g] && bMap[g]).length;
-    const jaccard = union.length ? (inter / union.length) : 0;
-    const rows = union.map((g) => {
-      const la = aMap[g]?.lfc ?? 0;
-      const lb = bMap[g]?.lfc ?? 0;
-      return { gene: g, la, lb, diff: lb - la };
-    }).sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff));
+    const jaccard = union.length ? inter / union.length : 0;
+    const rows = union
+      .map((g) => {
+        const la = aMap[g]?.lfc ?? 0;
+        const lb = bMap[g]?.lfc ?? 0;
+        return { gene: g, la, lb, diff: lb - la };
+      })
+      .sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff));
 
     $("compare-metrics").textContent = `Jaccard overlap: ${(jaccard * 100).toFixed(1)}% (${inter}/${union.length})`;
     const tbody = $("compare-table-body");
@@ -1085,10 +1356,35 @@
           custom_is_raw_counts: state.customRawCounts,
           custom_species: state.species,
           custom_aggregate: state.customAggregate,
+          custom_paralog_mode: state.customParalogMode,
+          custom_target_sum: state.customTargetSum,
+          custom_cluster_value: state.customClusterValue || null,
         }),
       });
+
+      const clusters = res.available_clusters || [];
+      state.availableClusters = clusters;
+      const clusterRow = $("cluster-filter-row");
+      const clusterSel = $("custom-cluster-select");
+      clusterRow.classList.toggle("hidden", clusters.length === 0);
+      if (clusters.length) {
+        const prev = state.customClusterValue;
+        clusterSel.innerHTML = `<option value="">All cells combined (${res.cells_aggregated} cells)</option>`;
+        clusters.forEach((c) => {
+          const o = document.createElement("option");
+          o.value = c;
+          o.textContent = c;
+          clusterSel.appendChild(o);
+        });
+        clusterSel.value = clusters.includes(prev) ? prev : "";
+        state.customClusterValue = clusterSel.value;
+      }
+
       const o = res.ortholog_report;
-      const orthoNote = o?.species === "mouse" ? ` · Orthologs 1:1=${o.mapped_1to1}` : "";
+      const orthoNote =
+        o?.species === "mouse"
+          ? ` · Orthologs 1:1=${o.mapped_1to1}, paralogs=${o.paralog_count || 0} (${state.customParalogMode})`
+          : "";
       const cellNote = res.cells_aggregated > 1 ? ` · Pseudobulked ${res.cells_aggregated} cells` : "";
       $("custom-cell-status").textContent = `Matched ${res.matched_genes.toLocaleString()} genes (${res.expressed_genes.toLocaleString()} expressed${res.preprocessed_log1p ? ", log1p" : ""})${cellNote}${orthoNote}.`;
     } catch (err) {
@@ -1113,16 +1409,223 @@
         $("backend-label").textContent = st.state === "ready" ? "Remote Ready" : "Remote GPU";
         $("backend-modal-info").textContent = `Connected to ${st.remote_url} · GPU: ${st.gpu_name || "?"} (${st.load_mode || "bf16"})`;
       } else {
-        $("backend-label").textContent = st.state === "ready"
-          ? `Model Ready (${st.vram_allocated_gb} GiB)`
-          : st.state === "loading"
-          ? "Loading Model..."
-          : "Load Model";
+        $("backend-label").textContent =
+          st.state === "ready"
+            ? `Model Ready (${st.vram_allocated_gb} GiB)`
+            : st.state === "loading"
+            ? "Loading Model..."
+            : "Load Model";
         $("backend-modal-info").textContent = `Device: ${st.gpu_name} (${st.gpu_vram_gb} GiB) · Mode: ${st.load_mode} · State: ${st.state} · VRAM: ${st.vram_allocated_gb} GiB`;
       }
     } catch (_) {
       $("backend-label").textContent = "Server Offline";
     }
+  }
+
+  /* Dynamic Stage 2 Trainer Pairs */
+  function renderTrainPairs() {
+    const container = $("train-pairs-container");
+    container.innerHTML = "";
+    state.trainPairs.forEach((pair, idx) => {
+      const card = document.createElement("div");
+      card.className = "train-pair-card";
+      const header = document.createElement("div");
+      header.className = "row-between";
+      const lbl = document.createElement("span");
+      lbl.className = "well-meta";
+      lbl.innerHTML = `<strong>Pair #${idx + 1}</strong> (Control ↔ Perturbed)`;
+      header.appendChild(lbl);
+      if (state.trainPairs.length > 2) {
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "link-btn";
+        rm.textContent = "Remove";
+        rm.addEventListener("click", () => {
+          state.trainPairs.splice(idx, 1);
+          renderTrainPairs();
+        });
+        header.appendChild(rm);
+      }
+
+      const grid = document.createElement("div");
+      grid.className = "grid-2";
+
+      ["ctrl", "pert"].forEach((side) => {
+        const col = document.createElement("div");
+        const fileIn = document.createElement("input");
+        fileIn.type = "file";
+        fileIn.accept = ".csv,.tsv,.txt,.json";
+        fileIn.className = "file-input";
+        fileIn.setAttribute("aria-label", `Pair ${idx + 1} ${side === "ctrl" ? "control" : "perturbed"} file`);
+
+        const ta = document.createElement("textarea");
+        ta.className = "textarea";
+        ta.rows = 2;
+        ta.placeholder = side === "ctrl" ? `Pair ${idx + 1} Control CSV` : `Pair ${idx + 1} Perturbed CSV`;
+        ta.value = pair[side];
+        ta.addEventListener("input", () => (pair[side] = ta.value));
+        fileIn.addEventListener("change", async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          const txt = await f.text();
+          pair[side] = txt;
+          ta.value = txt;
+        });
+        col.append(fileIn, ta);
+        grid.appendChild(col);
+      });
+
+      card.append(header, grid);
+      container.appendChild(card);
+    });
+  }
+
+  /* Optional ? Guide Sidearm Drawer */
+  function toggleGuide(open) {
+    state.guideOpen = open !== undefined ? open : !state.guideOpen;
+    $("guide-drawer").classList.toggle("hidden", !state.guideOpen);
+    $("guide-toggle-btn").setAttribute("aria-expanded", String(state.guideOpen));
+    document.body.setAttribute("data-guide", state.guideOpen ? "open" : "closed");
+    if (state.guideOpen) renderGuideContent();
+  }
+
+  function renderGuideContent() {
+    const m = PERSONA_META[state.persona] || PERSONA_META.explorer;
+    $("guide-persona-tag").textContent = m.guideTag;
+    $("guide-persona-copy").innerHTML = `<ul>${m.guideBullets.map((b) => `<li>${b}</li>`).join("")}</ul>`;
+
+    const recipes = {
+      explorer: [
+        {
+          title: "Cancer Drug Response (Panobinostat)",
+          sub: "Watch how an HDAC inhibitor shuts down oncogenes in A549 cells.",
+          run: () => applyPresetByKind("drug"),
+        },
+        {
+          title: "Try a Mouse (MGI) Immune Cell",
+          sub: "Load a mouse control profile automatically mapped to human orthologs.",
+          run: () => $("load-mouse-sample-btn").click(),
+        },
+      ],
+      biologist: [
+        {
+          title: "Mouse Trp53 KO + Panobinostat",
+          sub: "Switches to Mouse (MGI→HGNC), adds baseline TP53=0.0 override, and loads mouse sample.",
+          run: async () => {
+            await $("load-mouse-sample-btn").click();
+            state.baselineOverrides = { TP53: 0.0 };
+            renderBaselineOverrides();
+            $("baseline-ed-panel").classList.remove("hidden");
+            showToast("Recipe ready: Mouse baseline with TP53=0.0 knockout background");
+          },
+        },
+        {
+          title: "Cytokine IFNG Response on PBMC",
+          sub: "Switch to Parse PBMC assay with IFNG cytokine stimulation.",
+          run: () => {
+            state.dataset = "parse";
+            $("dataset-select").value = "parse";
+            state.items = [{ kind: "cytokine", gene: state.species === "mouse" ? "Ifng" : "IFNG", custom_kg_text: "" }];
+            updateCompatibilityBanner();
+            renderPerturbationList();
+            refreshCellSummary();
+            refreshVizFromPrimary();
+            showToast("Recipe ready: Parse PBMC + IFNG cytokine");
+          },
+        },
+        {
+          title: "5-Point Dose-Response Sweep",
+          sub: "Jump to Dose Sweep across 0.05 to 5.0 uM (requires model run).",
+          run: () => {
+            if (state.items[0]?.kind !== "drug") switchPertKind(0, "drug");
+            showToast("Ready — click Dose Sweep in Card 2 to start the 5-dose run");
+          },
+        },
+      ],
+      researcher: [
+        {
+          title: "Apply Model Card Preset (T=0.7, 8192 toks)",
+          sub: "Match CellGemma E4B reference sampling parameters.",
+          run: () => $("paper-preset-btn").click(),
+        },
+        {
+          title: "Verify 282K Single-Token Genes",
+          sub: "Jump to Researcher Lab and run Tokenizer Diagnostics (instant).",
+          run: () => {
+            setViewTab("lab");
+            $("run-tok-inspect-btn").click();
+          },
+        },
+        {
+          title: "Export Reproducible Python Script",
+          sub: "Generate standalone Hugging Face + Stage 2 inference code.",
+          run: () => $("export-py-btn").click(),
+        },
+      ],
+    }[state.persona] || [];
+
+    const rList = $("guide-recipes-list");
+    rList.innerHTML = "";
+    recipes.forEach((rec) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "guide-recipe-btn";
+      btn.innerHTML = `<strong>${rec.title}</strong><span class="guide-recipe-sub">${rec.sub}</span>`;
+      btn.addEventListener("click", rec.run);
+      rList.appendChild(btn);
+    });
+  }
+
+  function explainCurrentResult() {
+    const out = $("guide-explain-out");
+    const r = state.lastResult;
+    if (!r) {
+      out.textContent = "No prediction or preview is loaded yet. Click Simulate Cell or pick an Example above.";
+      return;
+    }
+
+    const p0 = state.items[0];
+    const pertDesc = state.isPreviewResult
+      ? "Panobinostat (0.5 uM)"
+      : p0?.kind === "drug"
+      ? `${p0.drug_name} (${p0.concentration_um} ${p0.unit || "uM"})`
+      : p0?.kind === "crispr" || p0?.kind === "cytokine"
+      ? `${p0.gene} (${p0.kind})`
+      : p0?.treatment || state.dataset;
+
+    const topUp = (r.top_up || []).slice(0, 3).map((g) => `${formatGeneDisplay(g)} (+${g.lfc.toFixed(2)})`).join(", ");
+    const topDn = (r.top_down || []).slice(0, 3).map((g) => `${formatGeneDisplay(g)} (${g.lfc.toFixed(2)})`).join(", ");
+    const topPw = (r.pathways || []).slice(0, 2).map((pw) => `${pw.name} (+${pw.up}/-${pw.down})`).join(", ");
+    const ovKeys = Object.keys(state.baselineOverrides);
+
+    const lines = [
+      `<div><strong>Source:</strong> ${state.isPreviewResult ? "Bundled Example Preview" : "Live CellGemma E4B Run"} for <em>${pertDesc}</em> on decoder <code>${state.dataset}</code>.</div>`,
+      `<div><strong>Response Breadth:</strong> ${r.count_up} upregulated and ${r.count_down} downregulated genes reconstructed.</div>`,
+    ];
+    if (topUp) lines.push(`<div><strong>Top Induced:</strong> ${topUp}.</div>`);
+    if (topDn) lines.push(`<div><strong>Top Repressed:</strong> ${topDn}.</div>`);
+    if (topPw) lines.push(`<div><strong>Leading Pathways:</strong> ${topPw}.</div>`);
+    if (state.persona === "researcher" && r.top_up?.[0]) {
+      const g0 = r.top_up[0];
+      lines.push(
+        `<div><strong>Stage 1 + 2 Split (${g0.gene}):</strong> Ctrl=${g0.ctrl_expr.toFixed(2)}, MeanShift=${g0.mean_shift.toFixed(2)}, Stage-1 Residual=+${g0.residual.toFixed(2)} → Pred=${g0.pred_expr.toFixed(2)}.</div>`
+      );
+    }
+    if (ovKeys.length) {
+      lines.push(`<div><strong>Baseline Overrides Active:</strong> ${ovKeys.map((k) => `${k}=${state.baselineOverrides[k]}`).join(", ")}.</div>`);
+    }
+    if (state.species === "mouse") {
+      lines.push(`<div><strong>Mouse Ortholog Caveat:</strong> Mouse genes were projected via MGI→HGNC (${state.customParalogMode}) into a human Stage 2 decoder.</div>`);
+    }
+    if (!state.isPreviewResult && state.maxNewTokens < 2048) {
+      lines.push(`<div><strong>Token Budget Note:</strong> Run capped at ${state.maxNewTokens} tokens; unemitted tail genes stay at the Mean-Shift baseline.</div>`);
+    }
+    out.innerHTML = lines.join("");
+  }
+
+  function applyPresetByKind(kind) {
+    const match = state.presets.find((p) => p.items?.[0]?.kind === kind) || state.presets[0];
+    if (match) applyPreset(match, null);
   }
 
   function openModal(id) {
@@ -1132,8 +1635,18 @@
   }
 
   function closeModals() {
-    ["prompt-modal", "backend-modal"].forEach((id) => $(id).classList.add("hidden"));
-    state.lastFocusEl?.focus?.();
+    let closedModal = false;
+    ["prompt-modal", "backend-modal"].forEach((id) => {
+      if (!$(id).classList.contains("hidden")) {
+        $(id).classList.add("hidden");
+        closedModal = true;
+      }
+    });
+    if (closedModal) {
+      state.lastFocusEl?.focus?.();
+      return true;
+    }
+    return false;
   }
 
   function downloadFile(filename, content, mime) {
@@ -1156,9 +1669,17 @@
   }
 
   function wireEvents() {
-    document.querySelectorAll(".persona-btn").forEach((b) => b.addEventListener("click", () => setPersona(b.dataset.persona)));
+    document.querySelectorAll(".persona-btn").forEach((b) =>
+      b.addEventListener("click", () => setPersona(b.dataset.persona))
+    );
     $("cb-toggle-btn").addEventListener("click", () => setColorblindMode(!state.cbSafe));
-    document.querySelectorAll("#view-tab-switch .seg-btn").forEach((b) => b.addEventListener("click", () => setViewTab(b.dataset.vtab)));
+    $("guide-toggle-btn").addEventListener("click", () => toggleGuide());
+    $("close-guide-btn").addEventListener("click", () => toggleGuide(false));
+    $("explain-result-btn").addEventListener("click", explainCurrentResult);
+
+    document.querySelectorAll("#view-tab-switch .seg-btn").forEach((b) =>
+      b.addEventListener("click", () => setViewTab(b.dataset.vtab))
+    );
 
     document.querySelectorAll("#dir-pill-switch .seg-btn").forEach((b) => {
       b.addEventListener("click", () => {
@@ -1187,13 +1708,27 @@
     });
 
     $("adv-toggle-btn").addEventListener("click", () => {
-      const open = $("adv-drawer").classList.toggle("hidden") === false;
-      $("adv-toggle-btn").setAttribute("aria-expanded", String(open));
-      $("adv-toggle-btn").textContent = open ? "▾ Advanced & Prompt" : "▸ Advanced & Prompt";
+      const currentlyHidden = $("adv-drawer").classList.contains("hidden");
+      setAdvDrawerOpen(currentlyHidden);
     });
     $("temp-slider").addEventListener("input", () => {
       state.temperature = parseFloat($("temp-slider").value);
       $("temp-val").textContent = state.temperature <= 0.01 ? "0.0" : state.temperature.toFixed(1);
+    });
+
+    $("paper-preset-btn").addEventListener("click", () => {
+      state.temperature = 0.7;
+      $("temp-slider").value = "0.7";
+      $("temp-val").textContent = "0.7";
+      state.sourceTopK = 1000;
+      $("source-topk-select").value = "1000";
+      state.maxNewTokens = 8192;
+      $("max-tokens-select").value = "8192";
+      $("top-p-input").value = "1.0";
+      $("top-k-input").value = "50";
+      $("rep-pen-input").value = "1.0";
+      refreshCellSummary();
+      showToast("Applied Model Card preset: Temp 0.7, 1000 source genes, 8192 max tokens");
     });
 
     document.querySelectorAll("#cell-source-toggle .seg-btn").forEach((b) => {
@@ -1261,13 +1796,51 @@
       state.customAggregate = $("custom-agg-select").value;
       if (state.customExprText.trim()) await validateCustomCell();
     });
+    $("custom-target-sum").addEventListener("change", async () => {
+      state.customTargetSum = parseFloat($("custom-target-sum").value) || 10000;
+      if (state.customExprText.trim()) await validateCustomCell();
+    });
+    $("custom-cluster-select").addEventListener("change", async () => {
+      state.customClusterValue = $("custom-cluster-select").value;
+      if (state.customExprText.trim()) await validateCustomCell();
+    });
+    $("paralog-mode-select").addEventListener("change", async () => {
+      state.customParalogMode = $("paralog-mode-select").value;
+      if (state.customExprText.trim()) await validateCustomCell();
+    });
+
+    // Baseline Gene Editor
+    $("toggle-baseline-ed-btn").addEventListener("click", () => {
+      $("baseline-ed-panel").classList.toggle("hidden");
+    });
+    $("add-override-btn").addEventListener("click", async () => {
+      let g = $("override-gene-in").value.trim();
+      const val = parseFloat($("override-val-in").value);
+      if (!g || Number.isNaN(val)) return;
+      if (state.species === "mouse") {
+        try {
+          const tr = await apiJson(`/api/genes/translate?gene=${encodeURIComponent(g)}`);
+          if (tr.human_symbol) g = tr.human_symbol;
+        } catch (_) {}
+      }
+      g = g.toUpperCase();
+      state.baselineOverrides[g] = val;
+      $("override-gene-in").value = "";
+      renderBaselineOverrides();
+      showToast(`Baseline override set: ${g} = ${val}`);
+    });
+    $("clear-overrides-btn").addEventListener("click", () => {
+      state.baselineOverrides = {};
+      renderBaselineOverrides();
+    });
 
     $("add-pert-btn").addEventListener("click", () => {
-      state.items.push({ kind: "crispr", gene: state.species === "mouse" ? "Trp53" : "TP53" });
+      state.items.push({ kind: "crispr", gene: state.species === "mouse" ? "Trp53" : "TP53", custom_kg_text: "" });
       updateCompatibilityBanner();
       renderPerturbationList();
     });
     $("dose-sweep-btn").addEventListener("click", runDoseSweep);
+    $("multicell-run-btn").addEventListener("click", runMultiCellPopulation);
 
     $("run-btn").addEventListener("click", () => runSingleStream(buildPredictPayload()));
     $("stop-btn").addEventListener("click", () => state.abortController?.abort());
@@ -1316,27 +1889,84 @@
             custom_is_raw_counts: state.customRawCounts,
             custom_species: state.species,
             custom_aggregate: state.customAggregate,
+            custom_paralog_mode: state.customParalogMode,
+            custom_target_sum: state.customTargetSum,
+            custom_cluster_value: state.customClusterValue || null,
+            baseline_overrides: Object.keys(state.baselineOverrides).length ? state.baselineOverrides : null,
             ground_truth_text: gt,
             gt_is_raw_counts: state.customRawCounts,
             pred_entries: state.lastResult.all_genes || [],
           }),
         });
-        $("gt-score-out").textContent = `CellGemma Pearson Δ: ${res.pearson_delta_cellgemma} vs Mean-Shift Baseline Pearson Δ: ${res.pearson_delta_mean_shift} | RMSE LFC: ${res.rmse_lfc_cellgemma} (${res.matched_gt_genes} genes).`;
+        $("gt-score-out").innerHTML =
+          `<strong>Pearson Δ:</strong> CellGemma <code>${res.pearson_delta_cellgemma}</code> vs Mean-Shift <code>${res.pearson_delta_mean_shift}</code> · ` +
+          `<strong>Top-20 DEG r:</strong> <code>${res.top20_pearson_delta_cellgemma}</code> (MS: ${res.top20_pearson_delta_mean_shift}) · ` +
+          `<strong>Top-50 r:</strong> <code>${res.top50_pearson_delta_cellgemma}</code><br/>` +
+          `<strong>Top-20 Sign Match:</strong> <code>${res.sign_accuracy_top20_pct}%</code> · ` +
+          `<strong>Jaccard@20:</strong> <code>${res.jaccard_top20}</code> · ` +
+          `<strong>RMSE LFC:</strong> <code>${res.rmse_lfc_cellgemma}</code> (${res.matched_gt_genes} genes)`;
       } catch (err) {
         $("gt-score-out").textContent = `Error: ${err.message}`;
       }
     });
 
-    bindFileToTextarea("train-p1c-file", "train-pair1-ctrl");
-    bindFileToTextarea("train-p1p-file", "train-pair1-pert");
-    bindFileToTextarea("train-p2c-file", "train-pair2-ctrl");
-    bindFileToTextarea("train-p2p-file", "train-pair2-pert");
+    $("run-batch-eval-btn").addEventListener("click", async () => {
+      const cells = $("batch-cells-in")
+        .value.split(",")
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n) && n >= 0 && n <= 99);
+      const seeds = $("batch-seeds-in")
+        .value.split(",")
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n));
+      if (!cells.length || !seeds.length) {
+        $("batch-eval-out").textContent = "Enter valid comma-separated cell indices (0-99) and integer seeds.";
+        return;
+      }
+      $("batch-eval-out").textContent = `Running ${cells.length * seeds.length} batch evaluations (this uses the LLM)...`;
+      try {
+        const p = buildPredictPayload();
+        const res = await apiJson("/api/batch_evaluate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dataset: p.dataset,
+            items: p.items,
+            cell_indices: cells,
+            seeds,
+            max_new_tokens: p.max_new_tokens,
+            temperature: p.temperature || 0.7,
+            top_p: p.top_p,
+            top_k: p.top_k,
+            repetition_penalty: p.repetition_penalty,
+            source_top_k: p.source_top_k,
+            custom_species: p.custom_species,
+            baseline_overrides: p.baseline_overrides,
+          }),
+        });
+        $("batch-eval-out").textContent = JSON.stringify(res, null, 2);
+      } catch (err) {
+        $("batch-eval-out").textContent = `Error: ${err.message}`;
+      }
+    });
+
+    $("add-train-pair-btn").addEventListener("click", () => {
+      state.trainPairs.push({ ctrl: "", pert: "" });
+      renderTrainPairs();
+    });
     $("dl-decoder-template-btn").addEventListener("click", () => {
-      downloadFile("decoder_training_template.csv", "gene,expression\nACTB,5.20\nGAPDH,5.05\nMYC,3.10\nTP53,2.40\n", "text/csv");
+      downloadFile(
+        "decoder_training_template.csv",
+        "gene,expression\nACTB,5.20\nGAPDH,5.05\nMYC,3.10\nTP53,2.40\n",
+        "text/csv"
+      );
     });
     $("train-dec-btn").addEventListener("click", async () => {
       $("train-dec-status").textContent = "Training Stage 2 MLP...";
       try {
+        const pairsPayload = state.trainPairs
+          .filter((p) => p.ctrl.trim() && p.pert.trim())
+          .map((p) => ({ control_text: p.ctrl, perturbed_text: p.pert }));
         const res = await apiJson("/api/train_decoder", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1345,10 +1975,7 @@
             label: $("train-dec-label").value,
             species: state.species,
             is_raw_counts: state.customRawCounts,
-            pairs: [
-              { control_text: $("train-pair1-ctrl").value, perturbed_text: $("train-pair1-pert").value },
-              { control_text: $("train-pair2-ctrl").value, perturbed_text: $("train-pair2-pert").value },
-            ],
+            pairs: pairsPayload,
           }),
         });
         state.datasets = res.datasets;
@@ -1356,7 +1983,7 @@
         $("dataset-select").value = res.id;
         state.dataset = res.id;
         $("train-dec-status").textContent = `Registered '${res.id}' (${res.genes} genes, MSE=${res.final_mse}).`;
-        showToast(`Registered custom decoder '${res.id}'`);
+        showToast(`Registered custom assay '${res.id}'`);
       } catch (err) {
         $("train-dec-status").textContent = `Error: ${err.message}`;
       }
@@ -1366,7 +1993,8 @@
       $("raw-prompt-in").value = "Predict the cell type from the top expressed genes: CD3D CD3E IL7R CCR7 LTB MAL TRAC B2M";
     });
     $("raw-ex-pert").addEventListener("click", () => {
-      $("raw-prompt-in").value = "Examine how the single-cell sample, captured in 'Source:', responds transcriptionally to the perturbation under the stated experimental conditions.";
+      $("raw-prompt-in").value =
+        "Examine how the single-cell sample, captured in 'Source:', responds transcriptionally to the perturbation under the stated experimental conditions.";
     });
     $("run-raw-btn").addEventListener("click", async () => {
       $("raw-prompt-out").textContent = "Generating on backbone...";
@@ -1396,6 +2024,10 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(buildPredictPayload()),
         });
+        $("prompt-modal-title").textContent = "Stage 1 Prompt & Raw Residual Output";
+        $("prompt-modal-subtitle").textContent = "Exact Prompt Sent to CellGemma";
+        $("copy-prompt-btn").textContent = "Copy Prompt";
+        $("modal-raw-wrap").classList.remove("hidden");
         $("modal-prompt-text").textContent = res.prompt;
         $("modal-raw-output").textContent = state.lastRawOutput || "(run a live prediction to populate Stage 1 output)";
         openModal("prompt-modal");
@@ -1403,11 +2035,31 @@
         showToast(err.message, true);
       }
     });
+
+    $("export-py-btn").addEventListener("click", async () => {
+      try {
+        const res = await apiJson("/api/export_python", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(buildPredictPayload()),
+        });
+        $("prompt-modal-title").textContent = "Reproducible Python Inference Script";
+        $("prompt-modal-subtitle").textContent = "Standalone Hugging Face + Stage 2 Script";
+        $("copy-prompt-btn").textContent = "Copy Code";
+        $("modal-raw-wrap").classList.add("hidden");
+        $("modal-prompt-text").textContent = res.code;
+        openModal("prompt-modal");
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
     $("close-prompt-modal").addEventListener("click", closeModals);
     $("copy-prompt-btn").addEventListener("click", async () => {
       await navigator.clipboard?.writeText($("modal-prompt-text").textContent || "");
+      const prev = $("copy-prompt-btn").textContent;
       $("copy-prompt-btn").textContent = "Copied!";
-      setTimeout(() => ($("copy-prompt-btn").textContent = "Copy Prompt"), 1500);
+      setTimeout(() => ($("copy-prompt-btn").textContent = prev), 1500);
     });
 
     $("backend-pill").addEventListener("click", () => {
@@ -1451,26 +2103,37 @@
       });
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeModals();
+      if (e.key === "Escape") {
+        if (!closeModals() && state.guideOpen) {
+          toggleGuide(false);
+        }
+      }
     });
 
     $("export-csv-btn").addEventListener("click", () => {
       const genes = state.lastResult?.all_genes || [];
       const header = "rank,token,gene,mouse_gene,compartment,pathway,ctrl_expr,mean_shift,base_expr,pred_expr,residual,lfc\n";
       const rows = genes
-        .map((g) => `${g.rank},${g.sym},${g.gene},${g.mouse_gene || ""},${g.loc},"${g.pathway}",${g.ctrl_expr},${g.mean_shift},${g.base_expr},${g.pred_expr},${g.residual},${g.lfc}`)
+        .map(
+          (g) =>
+            `${g.rank},${g.sym},${g.gene},${g.mouse_gene || ""},${g.loc},"${g.pathway}",${g.ctrl_expr},${g.mean_shift},${g.base_expr},${g.pred_expr},${g.residual},${g.lfc}`
+        )
         .join("\n");
       downloadFile(`cellgemma_${state.dataset}_predictions.csv`, header + rows, "text/csv");
     });
 
     $("cellmap-canvas").addEventListener("mousedown", (e) => {
       const rect = $("cellmap-canvas").getBoundingClientRect();
-      const hit = state.cellmapHits.find((t) => Math.hypot(e.clientX - rect.left - t.x, e.clientY - rect.top - t.y) <= t.r);
+      const hit = state.cellmapHits.find(
+        (t) => Math.hypot(e.clientX - rect.left - t.x, e.clientY - rect.top - t.y) <= t.r
+      );
       if (hit) selectGene(hit.geneObj);
     });
     $("scatter-canvas").addEventListener("mousedown", (e) => {
       const rect = $("scatter-canvas").getBoundingClientRect();
-      const hit = state.scatterHits.find((t) => Math.hypot(e.clientX - rect.left - t.x, e.clientY - rect.top - t.y) <= t.r);
+      const hit = state.scatterHits.find(
+        (t) => Math.hypot(e.clientX - rect.left - t.x, e.clientY - rect.top - t.y) <= t.r
+      );
       if (hit) selectGene(hit.geneObj);
     });
     $("structure-canvas").addEventListener("mousedown", (e) => {
@@ -1498,6 +2161,7 @@
 
   async function init() {
     initBackgroundMesh();
+    renderTrainPairs();
     wireEvents();
     setColorblindMode(state.cbSafe);
     const boot = await apiJson("/api/bootstrap");
