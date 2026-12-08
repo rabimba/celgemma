@@ -150,9 +150,14 @@ def test_smiles_and_fastapi_endpoints():
     assert r_mouse.status_code == 200
     assert "gene,expression" in r_mouse.json()["csv_text"]
 
+    r_ex = client.get("/api/example_preview")
+    assert r_ex.status_code == 200
+    assert r_ex.json()["is_preview"] is True
+    assert r_ex.json()["state"]["count_up"] > 0
+
     r_tok = client.post(
         "/api/tokenize_inspect",
-        json={"dataset": "tisch", "cell_idx": 0, "items": [{"kind": "clinical", "treatment": "anti-PD-1 immunotherapy"}]},
+        json={"dataset": "tisch", "cell_idx": 0, "source_top_k": 100, "items": [{"kind": "clinical", "treatment": "anti-PD-1 immunotherapy"}]},
     )
     assert r_tok.status_code == 200
     assert r_tok.json()["total_prompt_tokens"] > 100

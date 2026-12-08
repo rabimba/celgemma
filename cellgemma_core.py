@@ -1172,6 +1172,7 @@ class CellGemmaPlaygroundEngine:
         custom_is_raw_counts: bool = False,
         custom_species: str = "human",
         custom_aggregate: str = "sum",
+        source_top_k: int = 1000,
     ) -> tuple[list[str], np.ndarray, np.ndarray, str, dict[str, Any], dict[str, Any]]:
         genes, ctrl_expr, baseline, cell_meta = self.resolve_control_cell(
             dataset=dataset,
@@ -1183,8 +1184,9 @@ class CellGemmaPlaygroundEngine:
         )
         pert_text, primary_viz, target_translations = self.format_perturbation_items(items, species=custom_species)
         cell_meta["target_translations"] = target_translations
+        k_genes = max(50, min(1000, int(source_top_k)))
 
-        def top_k_genes(vec: np.ndarray, k: int = 1000) -> str:
+        def top_k_genes(vec: np.ndarray, k: int = k_genes) -> str:
             order = np.argsort(vec)[::-1]
             ranked = [genes[i] for i in order if vec[i] > 0][:k]
             return " ".join(ranked)
@@ -1557,6 +1559,7 @@ class CellGemmaPlaygroundEngine:
         custom_is_raw_counts: bool = False,
         custom_species: str = "human",
         custom_aggregate: str = "sum",
+        source_top_k: int = 1000,
     ) -> Iterator[dict[str, Any]]:
         genes, ctrl_expr, baseline, prompt, input_viz, cell_meta = self.prepare_cell_and_prompt(
             dataset=dataset,
@@ -1566,6 +1569,7 @@ class CellGemmaPlaygroundEngine:
             custom_is_raw_counts=custom_is_raw_counts,
             custom_species=custom_species,
             custom_aggregate=custom_aggregate,
+            source_top_k=source_top_k,
         )
 
         if self._model is None or self._tokenizer is None:

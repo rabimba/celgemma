@@ -86,6 +86,7 @@ class PredictRequest(BaseModel):
     custom_is_raw_counts: bool = False
     custom_species: Literal["human", "mouse"] = "human"
     custom_aggregate: Literal["sum", "mean"] = "sum"
+    source_top_k: int = Field(default=1000, ge=50, le=1000)
 
 
 class CustomCellPreviewRequest(BaseModel):
@@ -94,6 +95,7 @@ class CustomCellPreviewRequest(BaseModel):
     custom_is_raw_counts: bool = False
     custom_species: Literal["human", "mouse"] = "human"
     custom_aggregate: Literal["sum", "mean"] = "sum"
+    source_top_k: int = Field(default=1000, ge=50, le=1000)
 
 
 class GroundTruthScoreRequest(BaseModel):
@@ -103,6 +105,7 @@ class GroundTruthScoreRequest(BaseModel):
     custom_is_raw_counts: bool = False
     custom_species: Literal["human", "mouse"] = "human"
     custom_aggregate: Literal["sum", "mean"] = "sum"
+    source_top_k: int = Field(default=1000, ge=50, le=1000)
     ground_truth_text: str = Field(..., min_length=1, max_length=5_000_000)
     gt_is_raw_counts: bool = False
     pred_entries: list[dict[str, Any]] = Field(default_factory=list)
@@ -318,6 +321,36 @@ async def sample_mouse_cell(dataset: str = Query(default="tahoe")):
     return JSONResponse({"dataset": dataset, "csv_text": engine.get_sample_mouse_cell_csv(dataset)})
 
 
+@app.post("/api/preload")
+async def preload_model(request: Request):
+    _verify_server_api_key(request)
+    if backend_config["mode"] == "local":
+        engine.start_background_preload()
+    return await model_status()
+
+
+@app.get("/api/example_preview")
+async def example_preview():
+    """Returns a fast Stage 2 example preview grounded in real Panobinostat Cell #0 reconstruction."""
+    genes, ctrl, base, meta = engine.resolve_control_cell("tahoe", cell_idx=0)
+    sample_tokens = (
+        "+HSP90B1 -MDM2 +HSPA5 -SMAD3 +PDIA4 -PTPRJ +CALR -CA12 +H1-0 -FNDC3B "
+        "+H3-3B -GRB10 +MYH9 -GBE1 +SAT1 -SOD2 +AREG -NDRG1 +ARL6IP1 -SPTBN1 "
+        "+JPT1 -NRIP1 +CALM1 -KANSL1 +PABPC1 -USP34 +CALM2 -ITSN2 +ALDOA -PTK2"
+    )
+    state_out = engine.reconstruct_and_summarize(
+        dataset="tahoe",
+        genes=genes,
+        cell_meta=meta,
+        raw_text=sample_tokens,
+        ctrl_expr=ctrl,
+        baseline=base,
+        is_truncated=True,
+        include_all_genes=True,
+    )
+    return JSONResponse({"is_preview": True, "label": "Panobinostat · 0.5 uM", "state": state_out})
+
+
 @app.post("/api/preview_prompt")
 async def preview_prompt(req: PredictRequest):
     try:
@@ -329,6 +362,7 @@ async def preview_prompt(req: PredictRequest):
             custom_is_raw_counts=req.custom_is_raw_counts,
             custom_species=req.custom_species,
             custom_aggregate=req.custom_aggregate,
+            source_top_k=req.source_top_k,
         )
         return JSONResponse({"prompt": prompt, "input_viz": viz, "cell_meta": cell_meta})
     except ValueError as exc:
@@ -346,6 +380,7 @@ async def tokenize_inspect(req: PredictRequest):
             custom_is_raw_counts=req.custom_is_raw_counts,
             custom_species=req.custom_species,
             custom_aggregate=req.custom_aggregate,
+            source_top_k=req.source_top_k,
         )
         return JSONResponse(engine.inspect_prompt_tokens(prompt))
     except ValueError as exc:
@@ -454,6 +489,7 @@ async def predict_stream(req: PredictRequest, request: Request):
             custom_is_raw_counts=req.custom_is_raw_counts,
             custom_species=req.custom_species,
             custom_aggregate=req.custom_aggregate,
+            source_top_k=req.source_top_k,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -475,6 +511,7 @@ async def predict_stream(req: PredictRequest, request: Request):
                 custom_is_raw_counts=req.custom_is_raw_counts,
                 custom_species=req.custom_species,
                 custom_aggregate=req.custom_aggregate,
+                source_top_k=req.source_top_k,
             ):
                 seq += 1
                 payload = dict(event)
