@@ -2,8 +2,8 @@
 
 An interactive local and remote workbench for Google DeepMind's [`google/cellgemma-e4b`](https://huggingface.co/google/cellgemma-e4b) two-stage single-cell perturbation model — featuring **3 tailored personas** (`Explorer`, `Biologist`, `Researcher`), an optional contextual **`? Guide` sidearm**, **Mouse MGI $\rightarrow$ HGNC** translation, custom Stage 2 assay calibration, and quantitative benchmark evaluation.
 
-> **Read the Engineering Story (Part 1):** [CellGemma Perturbation Studio: Running a 282K-Vocab Virtual Cell Model on a 12 GB Laptop GPU](https://blog.rabimba.fyi/2026/12/cellgemma-perturbation-studio-running.html) on [blog.rabimba.fyi](https://blog.rabimba.fyi/)  
-> **Part 2 (Workflows Draft & Walkthrough Media):** [`blog_drafts/post2_cellgemma_workflows_and_guide.html`](blog_drafts/post2_cellgemma_workflows_and_guide.html) · [Watch Narrated E2E Walkthrough (MP4)](https://github.com/rabimba/celgemma/raw/main/blog_drafts/media/screencast_e2e_voiceover.mp4)
+> **Part 1 (Architecture & 12 GB Build):** [CellGemma Perturbation Studio: Running a 282K-Vocab Virtual Cell Model on a 12 GB Laptop GPU](https://blog.rabimba.fyi/2026/12/cellgemma-perturbation-studio-running.html)  
+> **Part 2 (Workflows & Guided Walkthrough):** [7 Practical Ways to Use CellGemma Perturbation Studio](https://blog.rabimba.fyi/2026/12/7-practical-ways-to-use-cellgemma.html) · [Watch Narrated E2E Walkthrough (MP4)](https://github.com/rabimba/celgemma/raw/main/blog_drafts/media/screencast_e2e_voiceover.mp4)
 
 ![CellGemma Perturbation Studio Walkthrough](blog_drafts/media/screencast_e2e_voiceover.gif)
 
