@@ -1,0 +1,324 @@
+<!-- ======================================================================
+  BLOGGER.COM PASTE INSTRUCTIONS:
+  1. Open Blogger -> New Post -> Switch editor from "Compose view" to "HTML view" (<> icon).
+  2. Copy everything in this file and paste it directly.
+  3. Replace the [SCREENSHOT: ...] placeholders with your uploaded screenshots.
+  4. Suggested Title: 7 Practical Ways to Use CellGemma Perturbation Studio: From Drug Screens to Mouse Models & ML Benchmarks
+  5. Suggested Labels: AI, Bioinformatics, Single-Cell, Gemma, Tutorial, Drug Discovery
+====================================================================== -->
+
+<style>
+  .cg-blog {
+    font-family: 'Segoe UI', Roboto, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    line-height: 1.78;
+    color: #1f2937;
+    max-width: 880px;
+    margin: 0 auto;
+  }
+  .cg-blog h2 {
+    color: #1d4ed8;
+    margin-top: 2.1em;
+    margin-bottom: 0.65em;
+    padding-bottom: 0.3em;
+    border-bottom: 2px solid #e5e7eb;
+    font-size: 1.55em;
+  }
+  .cg-blog h3 {
+    color: #111827;
+    margin-top: 1.5em;
+    margin-bottom: 0.5em;
+    font-size: 1.18em;
+  }
+  .cg-blog p {
+    margin: 0 0 1.05em 0;
+  }
+  .cg-hero {
+    background: linear-gradient(135deg, #0f172a 0%, #0f766e 100%);
+    color: #f8fafc;
+    padding: 28px 30px;
+    border-radius: 14px;
+    margin-bottom: 28px;
+  }
+  .cg-hero .cg-kicker {
+    font-size: 0.85em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #99f6e4;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .cg-hero p {
+    color: #ccfbf1;
+    margin: 0;
+    font-size: 1.05em;
+  }
+  .cg-workflow-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 5px solid #2563eb;
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin: 18px 0;
+  }
+  .cg-workflow-card.bio { border-left-color: #059669; }
+  .cg-workflow-card.cs { border-left-color: #7c3aed; }
+  .cg-badge {
+    display: inline-block;
+    font-size: 0.78em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #dbeafe;
+    color: #1e40af;
+    margin-bottom: 8px;
+  }
+  .cg-workflow-card.bio .cg-badge { background: #d1fae5; color: #065f46; }
+  .cg-workflow-card.cs .cg-badge { background: #ede9fe; color: #5b21b6; }
+  .cg-blog pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 14px 16px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.86em;
+    line-height: 1.55;
+    margin: 14px 0;
+  }
+  .cg-blog code {
+    background: #eef2ff;
+    color: #1e40af;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.9em;
+  }
+  .cg-blog pre code {
+    background: transparent;
+    color: inherit;
+    padding: 0;
+  }
+  .cg-figure {
+    margin: 22px 0;
+    background: #0b101d;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 12px;
+    text-align: center;
+  }
+  .cg-figure img, .cg-figure video {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+    display: block;
+    margin: 0 auto;
+  }
+  .cg-figure figcaption {
+    margin-top: 10px;
+    font-size: 0.88em;
+    color: #cbd5e1;
+    line-height: 1.45;
+  }
+  .cg-blog blockquote {
+    background: #fffbeb;
+    border-left: 4px solid #d97706;
+    margin: 18px 0;
+    padding: 12px 18px;
+    color: #78350f;
+  }
+</style>
+
+<div class="cg-blog">
+
+<div class="cg-hero">
+  <div class="cg-kicker">Field Manual &amp; Scientific Workflows</div>
+  <p>In Part 1, we unpacked how the CellGemma Perturbation Studio runs a 282K-vocab Gemma 4 virtual cell model across 13 assay decoders on local hardware. Now for the real question: <b>what can you actually do with it?</b> Drawing from single-cell perturbation literature and the Studio's three modes, here are 7 concrete workflows anyone—from curious explorers to mouse biologists and ML researchers—can run today.</p>
+</div>
+
+<p>When a virtual cell model ships only as a Python notebook, 95% of the people who care about the biology never touch it—and half the ML folks run one inference snippet without ever checking whether the model beat a trivial mean-shift baseline.</p>
+
+<p>Below is the practical playbook for getting real answers out of the <b>CellGemma Perturbation Studio</b>, organized by who is sitting at the keyboard.</p>
+
+<figure class="cg-figure">
+  <!-- For Blogger.com: Use "Insert Video" to upload media/screencast_e2e_voiceover.mp4 (with voiceover), or use media/screencast_e2e_voiceover.gif as an inline image -->
+  <video controls playsinline poster="media/01_explorer_hero.png">
+    <source src="media/screencast_e2e_voiceover.mp4" type="video/mp4" />
+    <img alt="End-to-End CellGemma Perturbation Studio Walkthrough" src="media/screencast_e2e_voiceover.gif" />
+  </video>
+  <figcaption><b>Full End-to-End Guided Walkthrough (1m40s, with Voiceover):</b> Live UI tour spanning <i>Explorer</i> simulation &amp; Cell Map, <i>Biologist</i> Mouse MGI + <code>TP53=0.0</code> override + <code>? Guide</code> sidearm + custom decoder calibration, and <i>Researcher</i> live RTX 4080 inference, 282K vocab audit &amp; Stage 1 prompt inspection.</figcaption>
+</figure>
+
+<h2>First: Pick Your Lens (Explorer, Biologist, Researcher)</h2>
+
+<p>Before configuring anything, click one of the three tabs in the top bar—or toggle the optional <b><code>? Guide</code></b> drawer if you want 1-click recipes and plain-English breakdowns of whatever run is currently on screen:</p>
+
+<ul>
+  <li><b>Explorer:</b> Strips away ML hyperparameters and raw assay plumbing so anyone can test curated drugs, CRISPR knockdowns, cytokines, or clinical therapies and inspect genes inside an interactive <b>Cell Map</b> and <b>3D Structure Viewer</b>.</li>
+  <li><b>Biologist:</b> Unlocks full biological experimental controls—Mouse (MGI) ortholog mapping, single-cell matrix cluster pseudobulking, In-Silico Baseline Gene Knockouts, <code>nM/uM/mM</code> dose units, dose sweeps, multi-cell runs, and custom assay calibration.</li>
+  <li><b>Researcher:</b> Surfacing everything under the hood—exact Gemma 4 prompt inspection, 282K single-token vocab verification, <code>Ctrl / MeanShift / Residual</code> decomposition columns, Pearson Δ benchmarks, multi-seed batch evaluation, and reproducible Python export.</li>
+</ul>
+
+<figure class="cg-figure">
+  <img alt="CellGemma Guide Sidearm Drawer Analyze Run alongside Biologist Response Table" src="media/04_biologist_guide_sidearm.png" />
+  <figcaption><b>Optional <code>? Guide</code> Sidearm Drawer:</b> Docked cleanly beside the results card in <i>Biologist Mode</i>, with <b>Analyze Run</b> synthesizing grounded gene movers, baseline overrides (<code>TP53=0</code>), pathways, and MGI caveats.</figcaption>
+</figure>
+
+<h2>Workflow 1: Virtual Surface-Target &amp; Immunotherapy Sensitization Screening</h2>
+
+<div class="cg-workflow-card bio">
+  <div class="cg-badge">Explorer &amp; Biologist · Oncology / Drug Repurposing</div>
+  <p><b>Literature context:</b> One of Google DeepMind's headline CellGemma case studies ran large-scale virtual drug simulations to find compounds that force refractory tumor cells to express specific surface antigens—turning “cold” tumors visible to CAR-T immunotherapies. Single-cell perturbation models also shine at <i>drug repurposing</i>: testing whether an approved molecule reverses a pathological expression signature in a specific cell state.</p>
+  <p><b>How to run it in the Studio:</b></p>
+  <ol>
+    <li>Select <code>Tahoe-100M</code> (or <code>SciPlex 3</code>) in the Assay bar and load a control cancer cell (or upload your own tumor cell CSV).</li>
+    <li>Pick an epigenetic or kinase modulator from the 14 curated compounds (e.g., <b>Panobinostat</b>, <b>Vorinostat</b>, <b>Trametinib</b>, or <b>Dasatinib</b>), or type any molecule name to query PubChem and pull its SMILES + 3D <code>ETKDGv3</code> structure automatically.</li>
+    <li>Increase <b>Predict</b> tokens (<code>512–8192</code>) and run the simulation.</li>
+    <li>Filter the Response Table by compartment <b>Location → Surface</b> (or switch to the <b>Cell Map</b> tab and inspect the outer <b>Surface Membrane</b> ring) to isolate upregulated receptor/antigen targets (such as <code>B2M</code> / HLA class I presentation markers or surface proteins).</li>
+  </ol>
+</div>
+
+<figure class="cg-figure">
+  <img alt="Interactive Cell Compartment Map highlighting HSP90B1 inside Cytoplasm alongside Gene Detail Card" src="media/02_explorer_cellmap.png" />
+  <figcaption><b>Workflow 1 Visual — Interactive Cell Map:</b> Click any glowing dot in the <i>Nucleus</i>, <i>Cytoplasm</i>, or outer <i>Surface Membrane</i> ring to inspect compartment assignment, interaction partners, and expression shift (<code>+HSP90B1</code> shown).</figcaption>
+</figure>
+
+<h2>Workflow 2: Dose-Response Curves &amp; Concentration Kinetics</h2>
+
+<div class="cg-workflow-card bio">
+  <div class="cg-badge">Biologist · Pharmacology &amp; Toxicology</div>
+  <p><b>Literature context:</b> Small molecules rarely flip biology cleanly on or off; therapeutic efficacy vs. non-specific cellular toxicity depends heavily on micromolar vs. nanomolar exposure. Foundation models conditioned on numerical dosage let you interpolate dose-dependent pathway recruitment before burning wet-lab plates.</p>
+  <p><b>How to run it in the Studio:</b></p>
+  <ol>
+    <li>Switch to <b>Biologist</b> mode and set your drug concentration using exact <code>nM</code>, <code>uM</code>, or <code>mM</code> units (the engine normalizes units cleanly into Stage 1's micromolar prompt format).</li>
+    <li>Click <b>Dose Sweep</b> in the Perturbation card to automatically run a 5-point ladder (<code>0.05</code>, <code>0.1</code>, <code>0.5</code>, <code>1.0</code>, <code>5.0 uM</code>) sequentially.</li>
+    <li>Inspect the <b>Compare A/B</b> summary to see where desired pathway genes switch on versus when broad stress/chaperone markers (<code>HSP90B1</code>, <code>HSPA5</code>, <code>DDIT3</code>) take over—or use <b>Pin A</b> at a low dose and compare against a high dose to inspect differential LFCs and Jaccard overlap.</li>
+  </ol>
+</div>
+
+<h2>Workflow 3: Epistasis, Synthetic Lethality &amp; Knockdown Backgrounds</h2>
+
+<div class="cg-workflow-card bio">
+  <div class="cg-badge">Biologist · Functional Genomics</div>
+  <p><b>Literature context:</b> Mapping pairwise genetic interactions (epistasis, buffering, or synthetic lethality) across 20,000 genes scales quadratically (<i>O(N<sup>2</sup>)</i>) in physical CRISPR screens. Compositional perturbation models trained on screens like Norman Combinatorial Perturb-seq allow <i>in-silico</i> hypotheses on both dual edits and drug-on-mutant combinations.</p>
+  <p><b>How to run two distinct flavors in the Studio:</b></p>
+  <ul>
+    <li><b>Method A — Combinatorial Perturbations (<code>+ Combo</code>):</b> Select the <code>Norman</code> assay, click <b>+ Combo</b>, and pair two perturbations together (for example, <b>CRISPR <code>MYC</code> + CRISPR <code>TP53</code></b>, or a <b>Drug + Cytokine</b>). In <b>3D &amp; Scatter</b>, rotate the STRING protein interaction hub for your target gene.</li>
+    <li><b>Method B — In-Silico Baseline Gene Editor:</b> Expand <b>+ Edit Baseline Genes</b> inside Card 1 and pin an alteration into the <i>starting cell itself</i>—such as setting <code>TP53 = 0.0</code> to mimic a p53-null cell line or boosting <code>MYC = 6.0</code>. Now run a drug or cytokine on that modified cell and compare against the wild-type baseline with <b>Pin A → Compare A/B</b>.</li>
+  </ul>
+</div>
+
+<figure class="cg-figure">
+  <img alt="Animated Screencast showing Dual CRISPR MYC + TP53 setup and 3D MYC STRING Interaction Network" src="media/screencast3_dual_crispr_epistasis.gif" />
+  <figcaption><b>Workflow 3 Screencast — Epistasis &amp; Combinatorial CRISPR:</b> Stacking dual CRISPR targets (<code>MYC + TP53</code>) on the <i>Norman Combinatorial</i> decoder and inspecting the 3D <code>MYC</code> STRING hub (<code>80</code> protein-protein edges) beside the Scatter canvas.</figcaption>
+</figure>
+
+<h2>Workflow 4: Cross-Species Mouse Model Exploration &amp; Assay Calibration</h2>
+
+<div class="cg-workflow-card bio">
+  <div class="cg-badge">Biologist · Preclinical Mouse Models</div>
+  <p><b>Why we built this:</b> Most academic biomedical groups discover biology in mice before moving to humans, yet CellGemma is native-human HGNC.</p>
+  <p><b>How to run it cleanly:</b></p>
+  <ol>
+    <li>Toggle <b>Human → Mouse (MGI→HGNC)</b> in Card 1 (or click <b>Load sample mouse cell</b> to test immediately).</li>
+    <li>Upload your own single-cell matrix CSV/TSV with mouse symbols (<code>Trp53</code>, <code>Myc</code>, <code>Cdkn1a</code>). If your matrix has a <code>cell_type</code>, <code>cluster</code>, or <code>louvain</code> column, use the dynamically populated <b>Cell Type / Cluster</b> dropdown to pseudobulk a specific lineage with custom <code>target_sum</code> (<code>10k</code> / <code>100k</code> / <code>CPM</code>) and <code>log1p</code> normalization.</li>
+    <li>Choose how to resolve <code>1,399</code> 1:many mouse paralog groups: strict 1:1 (<code>skip</code>), <code>first</code>, or <code>split</code> evenly.</li>
+    <li>Type mouse perturbation targets natively (e.g., <code>Ifng</code> or <code>Trp53</code>), and optionally expand <i>custom gene/compound description</i> to supply biological context if a gene isn't covered cleanly.</li>
+    <li>Results automatically display human and mouse symbols side-by-side (e.g., <code>CDKN1A (Cdkn1a)</code>).</li>
+  </ol>
+</div>
+
+<figure class="cg-figure">
+  <img alt="Biologist Mode Mouse MGI Ortholog setup with TP53=0.0 Baseline Override and 500 nM Unit" src="media/03_biologist_mouse_setup.png" />
+  <figcaption><b>Workflow 4 Snapshot — Full Biologist Customization:</b> Mouse <code>MGI→HGNC</code> sample loaded (<code>1,200</code> 1:1 orthologs matched), <code>Skip 1:many</code> paralog rule, <code>TP53=0.00</code> baseline knockout chip, <code>500 nM</code> unit conversion, and custom target note.</figcaption>
+</figure>
+
+<figure class="cg-figure">
+  <img alt="Animated Screencast of Mouse MGI Workflow, Guided Analyze Run, and Custom Assay Stage 2 MLP Calibration" src="media/screencast2_mouse_and_guide_workflow.gif" />
+  <figcaption><b>Workflow 4 Screencast — End-to-End Mouse Model &amp; Calibration Flow:</b> Configuring a Mouse MGI control cell with baseline overrides, analyzing results in the <code>? Guide</code> sidearm, and registering a custom Stage 2 decoder in <i>Calibrate Assay</i>.</figcaption>
+</figure>
+
+<blockquote>
+  <b>Important Scientific Caveat for Mouse Mode:</b> Translating mouse genes onto CellGemma's 13 pretrained human decoders is <i>exploratory</i>—human expression baselines and chromatin regulation aren't identical to mouse tissues. When you have your own paired mouse control and treated profiles (2+ replicates), open the <b>Calibrate Assay</b> tab, upload your pairs, and train a custom Stage 2 MLP calibrated directly to your mouse assay!
+</blockquote>
+
+<figure class="cg-figure">
+  <img alt="Calibrate Assay Tab showing Experimental Data Validator and Multi-Pair Custom Stage 2 MLP Trainer" src="media/05_biologist_calibrate_assay.png" />
+  <figcaption><b>Calibrate Assay Tab:</b> Validate predictions against measured experimental data on the left, or upload/paste dynamic matched Control ↔ Perturbed pairs (<code>+ Add Pair</code>) on the right to train a new dataset-specific Stage 2 MLP.</figcaption>
+</figure>
+
+<h2>Workflow 5: Cytokine Conditioning &amp; Clinical Microenvironment Probing</h2>
+
+<div class="cg-workflow-card bio">
+  <div class="cg-badge">Explorer &amp; Biologist · Immunology</div>
+  <p>CellGemma includes cytokine decoders (<code>Parse 10M PBMC</code>, <code>Dong PBMC</code>) and clinical cohort coverage (<code>TISCH2</code>). Switch the perturbation card to <b>Cytokine</b> to stimulate immune cells with <code>IFNG</code>, <code>TNF</code>, <code>IL6</code>, or <code>IL2</code> (or multi-cytokine combinations), or use <b>Multi-Cell</b> to sweep a cytokine across 5 distinct sample cells and check population heterogeneity. Switch to <code>TISCH2</code> + <b>Clinical</b> to inspect cohort-level therapy signatures like <code>anti-PD-1 immunotherapy</code>.</p>
+</div>
+
+<figure class="cg-figure">
+  <img alt="Live GPU Prediction in Researcher Mode showing Token Stream and Decomposition Table Columns" src="media/06_researcher_live_decomp.png" />
+  <figcaption><b>Live GPU Run (Researcher Mode, <code>smart-ple</code> on RTX 4080 12 GB):</b> Real-time token emission (<code>+HSP90AA1 -MDM2 +ZSWIM6 ...</code>, peak VRAM <code>9.13 GiB</code>, <code>Prefill 8.01s · Decode 0.8 t/s</code>) and all 7 decomposition columns (<code>Ctrl</code>, <code>MeanShift</code>, <code>Residual</code>, <code>Predicted Expression</code>).</figcaption>
+</figure>
+
+<h2>Workflow 6: Auditing the LLM vs. the Mean-Shift Baseline (CS / ML Benchmarks)</h2>
+
+<div class="cg-workflow-card cs">
+  <div class="cg-badge">Researcher · Quantitative Evaluation</div>
+  <p><b>The ML benchmark trap:</b> Perturbation prediction papers love aggregate metrics that can hide weak perturbation specificity. A good researcher wants to know: <i>did the 8B Gemma backbone actually improve upon guessing the dataset mean-shift, and did it get the Top-20/50 differentially expressed genes right?</i></p>
+  <p><b>How to evaluate in Researcher mode:</b></p>
+  <ol>
+    <li>Click <b>Apply Paper Preset (T=0.7)</b> in the Advanced drawer to match the Model Card's 1,000-gene input / 8,192-token budget, and set a fixed <b>Seed</b>. (Watch prefill seconds, decode <code>tok/s</code>, peak VRAM, and live Stage 1 tokens stream in real time.)</li>
+    <li>Open <b>Researcher Lab → 2. Benchmark Pearson Δ Evaluator</b>, paste or upload a held-out perturbed expression CSV/JSON, and click <b>Score Current Run</b>. The Studio computes side-by-side:
+      <ul>
+        <li><b>Pearson Δ:</b> CellGemma vs. Mean-Shift Baseline alone</li>
+        <li><b>Top-20 &amp; Top-50 DEG Pearson Δ:</b> Correlation focused strictly on the biggest true biological movers</li>
+        <li><b>Top-20 Sign Match % &amp; Jaccard@20:</b> Directional agreement and top-gene overlap</li>
+        <li><b>RMSE LFC:</b> Log-fold change magnitude error</li>
+      </ul>
+    </li>
+    <li>Warning note built right into the UI: if you ran fewer than <code>2,048</code> tokens for speed, a banner flags that unemitted tail genes fell back to the Mean-Shift baseline—crucial so partial previews aren't misread as full-transcriptome scores!</li>
+  </ol>
+</div>
+
+<h2>Workflow 7: Prompt Internals, 282K Token Diagnostics, Multi-Seed Stability &amp; Python Export</h2>
+
+<div class="cg-workflow-card cs">
+  <div class="cg-badge">Researcher · Interpretability &amp; Reproducibility</div>
+  <p>Beyond single runs, Researcher mode exposes four tools designed specifically for model inspection and paper workflows:</p>
+  <ul>
+    <li><b>282K Vocab &amp; Device-Map Diagnostics (instant, zero GPU load required):</b> Click <b>Inspect Current Prompt</b> in Researcher Lab to verify what percentage of your <code>Source:</code> and <code>Mean Global prediction:</code> gene symbols map to single atomic tokens in CellGemma's 282,240 vocabulary versus splitting into subwords—and check which transformer modules live on GPU vs CPU in <code>hf_device_map</code>.</li>
+    <li><b>Raw <code>&lt;PERTURBATION&gt;</code> Block &amp; Zero-Shot Backbone Sandbox:</b> Write arbitrary perturbation metadata strings directly into Stage 1, or bypass the perturbation scaffold entirely in the Zero-Shot Sandbox to test the underlying Gemma 4 biological backbone on custom prompts (e.g., cell-type annotation from marker genes).</li>
+    <li><b>Multi-Cell / Multi-Seed Stability Runner:</b> Enter comma-separated cell indices (e.g., <code>0,1</code>) and seeds (e.g., <code>42,43</code>) to compute pairwise Pearson correlation consistency and shared top-gene Jaccard across sampling runs.</li>
+    <li><b>One-Click Standalone Python Script:</b> Happy with an experiment in the UI? Click <b>Export Python</b> to generate a clean, standalone Hugging Face + Stage 2 script locked to your exact assay, perturbation, overrides, and sampling parameters:</li>
+  </ul>
+</div>
+
+<pre><code># Sample excerpt exported directly from the Studio's "Export Python" button
+MODEL_ID = 'google/cellgemma-e4b'
+DATASET = 'tahoe'
+CELL_IDX = 0
+SOURCE_TOP_K = 1000
+PERTURBATION_TEXT = 'Drug name: Panobinostat\nDrug SMILES: Cc1[nH]c2ccccc2c1CCNCc1ccc(/C=C/C(=O)NO)cc1\nConcentration: 0.5 uM'
+
+prompt = f"{PREAMBLE}\n\n{PERTURBATION_TEXT}\n\nSource: {top_k(ctrl_expr)}\n\nMean Global prediction: {top_k(baseline)}\nTarget: "
+inputs = tokenizer(f'&lt;bos&gt;&lt;|turn&gt;user\n{prompt}&lt;turn|&gt;\n&lt;|turn&gt;model\n', return_tensors='pt', add_special_tokens=False).to(0)
+with torch.no_grad():
+    out = model.generate(**inputs, max_new_tokens=8192, do_sample=True, temperature=0.7, top_p=1.0, top_k=50)</code></pre>
+
+<figure class="cg-figure">
+  <img alt="Researcher Lab showing 282K Vocab Diagnostics, Device Map, Benchmark Evaluator, and Batch Runner" src="media/08_researcher_lab_tok.png" />
+  <figcaption><b>Researcher Lab Internals:</b> Live <code>hf_device_map</code> readout (<code>48</code> GPU modules, <code>1</code> CPU PLE module), <code>282,240</code>-vocab tokenizer check (<code>528</code> tokens, <code>100/100</code> single-token gene coverage), Ground-Truth Pearson Δ evaluator, and Multi-Cell / Multi-Seed stability runner.</figcaption>
+</figure>
+
+<figure class="cg-figure">
+  <img alt="Animated Screencast of Full Researcher Benchmarking, 3D Scatter, 282K Tokenizer Diagnostics, and Prompt Modal" src="media/screencast4_researcher_benchmark.gif" />
+  <figcaption><b>Workflows 6 &amp; 7 Screencast — Researcher Audit End-to-End:</b> Live Stage 1 + Stage 2 streaming on GPU, 3D + Scatter residual decomposition, 282K single-token vocab diagnostics, and raw prompt/output inspection.</figcaption>
+</figure>
+
+<h2>Where to Go From Here</h2>
+
+<p>The whole point of building a workbench around an open biological model like CellGemma isn't to replace experiments—it's to make hypothesis testing cheap, inspectable, and honest across disciplines. A student can explore cellular compartments in two clicks; a biologist can stress-test mouse matrices and gene knockouts without wrestling CUDA libraries; and a computer scientist can audit whether a foundation model truly beats its mean-shift baseline.</p>
+
+<p>If you run into interesting edge cases—whether on custom mouse screens, combinatorial perturbations, or quantizing Gemma 4 PLE models for smaller GPUs—drop a comment or check out the repo.</p>
+
+</div>
