@@ -1,8 +1,9 @@
 <!-- ======================================================================
   BLOGGER.COM PASTE INSTRUCTIONS:
-  1. Open Blogger -> New Post -> Switch editor from "Compose view" to "HTML view" (<> icon).
-  2. Copy everything in this file and paste it directly.
-  3. Replace the [SCREENSHOT: ...] placeholders with your uploaded screenshots.
+  1. Open Blogger (https://www.blogger.com) -> New Post.
+  2. Switch editor from "Compose view" to "HTML view" (<> icon).
+  3. Copy everything below and paste it directly. All images & animated GIFs
+     load directly from https://raw.githubusercontent.com/rabimba/celgemma/main/blog_drafts/media/
   4. Suggested Title: CellGemma Perturbation Studio: Running a 282K-Vocab Virtual Cell Model on a 12 GB Laptop GPU
   5. Suggested Labels: AI, Gemma, Computational Biology, Deep Learning, Open Source
 ====================================================================== -->
@@ -37,7 +38,7 @@
     color: #f8fafc;
     padding: 28px 30px;
     border-radius: 14px;
-    margin-bottom: 28px;
+    margin-bottom: 24px;
   }
   .cg-hero .cg-kicker {
     font-size: 0.85em;
@@ -49,8 +50,27 @@
   }
   .cg-hero p {
     color: #dbeafe;
-    margin: 0;
+    margin: 0 0 16px 0;
     font-size: 1.05em;
+  }
+  .cg-btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .cg-btn {
+    display: inline-block;
+    padding: 8px 15px;
+    border-radius: 999px;
+    font-size: 0.88em;
+    font-weight: 600;
+    text-decoration: none;
+    background: #3b82f6;
+    color: #ffffff !important;
+  }
+  .cg-btn.secondary {
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.28);
   }
   .cg-callout {
     background: #f8fafc;
@@ -58,10 +78,6 @@
     padding: 14px 18px;
     border-radius: 0 10px 10px 0;
     margin: 20px 0;
-  }
-  .cg-callout.warn {
-    background: #fffbeb;
-    border-left-color: #d97706;
   }
   .cg-blog blockquote {
     background: #f1f5f9;
@@ -159,45 +175,49 @@
 
 <div class="cg-hero">
   <div class="cg-kicker">Open-Weight AI for Biology · Architecture &amp; Systems Build</div>
-  <p>Google DeepMind recently open-sourced <b>CellGemma</b> (<code>google/cellgemma-e4b</code>)—a Gemma 4 biological foundation model trained to predict how living cells respond to drugs, CRISPR edits, and cytokines. Here is how I built an interactive local workbench around all 13 of its decoders, squeezed an 8B-footprint Per-Layer Embedding model onto a 12 GB laptop GPU, and redesigned the UI so normal users, mouse biologists, and ML researchers don't trip over each other.</p>
+  <p>Google DeepMind open-sourced <a href="https://huggingface.co/google/cellgemma-e4b" style="color:#ffffff;text-decoration:underline;" target="_blank"><b>CellGemma</b> (<code>google/cellgemma-e4b</code>)</a>—a Gemma 4 biological foundation model trained to predict how living cells respond to drugs, CRISPR edits, cytokines, and clinical therapies. Here is the story of building a full local/remote workbench around all 13 of its decoders, fitting a 282K-vocabulary Per-Layer Embedding model onto a 12 GB laptop GPU, bridging mouse models, and splitting the UI across three distinct audiences.</p>
+  <div class="cg-btn-row">
+    <a class="cg-btn" href="https://github.com/rabimba/celgemma" target="_blank">View Code on GitHub (rabimba/celgemma)</a>
+    <a class="cg-btn secondary" href="https://huggingface.co/google/cellgemma-e4b" target="_blank">Model Weights on Hugging Face</a>
+  </div>
 </div>
 
 <figure class="cg-figure">
-  <img alt="CellGemma Perturbation Studio Explorer Mode Hero, 2-Step Configuration Cards, and Predicted Gene Response" src="media/01_explorer_hero.png" />
-  <figcaption><b>CellGemma Perturbation Studio (<code>http://127.0.0.1:8000</code>):</b> Inspired by Google AI Studio — centered 2-step <i>Pick a Cell</i> and <i>Pick a Treatment</i> cards, curated one-click examples, and below-the-fold gene response exploration.</figcaption>
+  <img alt="CellGemma Perturbation Studio Explorer Mode Hero, 2-Step Configuration Cards, and Predicted Gene Response" src="https://raw.githubusercontent.com/rabimba/celgemma/main/blog_drafts/media/01_explorer_hero.png" />
+  <figcaption><b>CellGemma Perturbation Studio:</b> Taking design cues from Google AI Studio — centered 2-step <i>Pick a Cell</i> and <i>Pick a Treatment</i> cards, curated one-click examples, and below-the-fold gene response exploration.</figcaption>
 </figure>
 
 <p>Most biological foundation models look great in a launch post—right up until you actually try to run one on the machine sitting on your desk.</p>
 
-<p>When Google DeepMind released <b>CellGemma</b> (<code>google/cellgemma-e4b</code>, Apache 2.0), the core idea immediately caught my attention. Pre-trained on over <b>564 million single-cell profiles</b> and fine-tuned across perturbation screens like Tahoe-100M, SciPlex 3, Replogle/Nadig CRISPRi, Norman combinatorial Perturb-seq, Parse PBMC cytokines, and TISCH2 clinical cohorts, CellGemma treats gene expression like language. Not metaphorically—literally.</p>
+<p>When Google DeepMind released <b>CellGemma</b> (<a href="https://huggingface.co/google/cellgemma-e4b" target="_blank"><code>google/cellgemma-e4b</code></a>, Apache 2.0), the core formulation immediately caught my attention. Pre-trained on over <b>564 million single-cell profiles</b> and fine-tuned across perturbation screens like Tahoe-100M, SciPlex 3, Replogle/Nadig CRISPRi, Norman combinatorial Perturb-seq, Parse PBMC cytokines, and TISCH2 clinical cohorts, CellGemma treats gene expression like language. Not metaphorically—literally.</p>
 
-<p>A raw transformer tokenizing gene symbols like <code>HSP90B1</code> or <code>CDKN1A</code> into random BPE subwords wastes attention and mangles biological identity. CellGemma solves this by extending its Gemma 4 vocabulary to <b>282,240 tokens</b>, assigning dedicated single tokens to nearly 20,000 human protein-coding genes. Every cell becomes a ranked “cell sentence” ordered by expression level.</p>
+<p>A raw transformer tokenizing gene symbols like <code>HSP90B1</code> or <code>CDKN1A</code> into arbitrary subwords wastes attention and mangles biological identity. CellGemma solves this by extending its Gemma 4 vocabulary to <b>282,240 tokens</b>, assigning dedicated atomic single tokens to nearly 20,000 human protein-coding genes. Every cell becomes a ranked “cell sentence” ordered by expression level.</p>
 
-<p>That sounded clean enough. Then I tried opening it locally—and hit three engineering problems that ended up shaping the entire <b>CellGemma Perturbation Studio</b> project.</p>
+<p>On paper, that sounds clean. In practice, turning a raw model card and 15.61 GB of weights into something usable by a curious explorer, a mouse-model biologist, and a skeptical ML researcher meant solving four real engineering problems.</p>
 
 <h2>1. The Real Architecture: CellGemma Is a Two-Stage System</h2>
 
-<p>If you only load <code>AutoModelForCausalLM</code> from Hugging Face and prompt it, you don't get continuous gene expression numbers back. You get a ranked stream of qualitative shift tokens:</p>
+<p>If you simply load <code>AutoModelForCausalLM</code> from Hugging Face and prompt it, you don't get quantitative gene expression numbers back. You get a ranked stream of qualitative residual tokens:</p>
 
 <pre><code>+HSP90B1 -MDM2 +HSPA5 -SMAD3 +PDIA4 -PTPRJ +CALR -CA12 ...</code></pre>
 
-<p>Here is why that clever trick matters. In perturbation biology, a huge fraction of a cell's response in any assay is shared across treatments—stress genes go up, housekeeping rhythms wobble, or culture conditions shift uniformly. If an LLM spends 8,000 output tokens regurgitating those shared changes for every drug, you burn compute re-predicting the assay average.</p>
+<p>There is a smart reason for that design. In perturbation biology, a massive fraction of a cell's response in any assay is shared across treatments—general stress responses fire, housekeeping rhythms shift, or culture baselines drift uniformly. If an LLM spends 8,000 output tokens regurgitating those shared changes for every drug, you burn compute re-predicting the assay average.</p>
 
-<p>CellGemma splits the problem into two stages:</p>
+<p>CellGemma splits the workload into two cooperating stages:</p>
 
 <ol>
-  <li><b>Stage 1 (Gemma 4 E4B Causal LLM):</b> Receives the ranked top-K (up to 1,000) expressed baseline genes under <code>Source:</code>, the perturbation metadata (SMILES, concentration, STRING interaction graph summary, or clinical label), and the dataset's average response under <code>Mean Global prediction:</code>. It emits <i>only</i> the ordered perturbation-specific residual tokens (<code>+GENE</code> / <code>-GENE</code>).</li>
-  <li><b>Stage 2 (<code>ExpressionDecoder</code> MLPs):</b> Each of the 13 supported biological assays ships its own lightweight neural decoder (<code>model.safetensors</code> + <code>mean_delta_global.json</code>). Given the Stage 1 token ranks alongside control expression, the MLP reconstructs continuous post-perturbation values:</li>
+  <li><b>Stage 1 (Gemma 4 E4B Causal LLM):</b> Reads the ranked top-K (up to 1,000) expressed baseline genes under <code>Source:</code>, the perturbation metadata (canonical SMILES, concentration, STRING interaction graph summary, or clinical label), and the dataset-wide average under <code>Mean Global prediction:</code>. It emits <i>only</i> the perturbation-specific residual tokens (<code>+GENE</code> / <code>-GENE</code>).</li>
+  <li><b>Stage 2 (<code>ExpressionDecoder</code> MLPs):</b> Each of the 13 supported biological assays (<code>tahoe</code>, <code>sciplex</code>, <code>emeraldbay</code>, <code>l1000</code>, <code>k562</code>, <code>hepg2</code>, <code>jurkat</code>, <code>rpe1</code>, <code>norman</code>, <code>vcc</code>, <code>parse</code>, <code>dong</code>, <code>tisch</code>) ships its own lightweight neural decoder (<code>model.safetensors</code> + <code>mean_delta_global.json</code>). Given Stage 1 ranks plus control expression, the MLP reconstructs continuous post-perturbation expression:</li>
 </ol>
 
 <blockquote>
   <p><b>Predicted Expression</b> = <code>Control</code> + <code>MeanShift Baseline</code> + <code>Stage 1 LLM Residual</code></p>
 </blockquote>
 
-<p>Why is that decomposition gold for interpretability? Because in computational biology, a model can look deceptively accurate on raw correlation simply by guessing the dataset average. By surfacing <code>Ctrl</code>, <code>MeanShift</code>, and <code>Residual</code> separately, you can immediately see whether the LLM actually learned a drug- or gene-specific mechanism or just coasted on the assay mean.</p>
+<p>Why is that decomposition gold for interpretability? Because in computational biology, a model can look deceptively accurate on raw expression correlation simply by guessing the dataset average. By exposing <code>Ctrl</code>, <code>MeanShift</code>, and <code>Residual</code> side-by-side, a researcher can verify immediately whether the LLM learned a real mechanism or coasted on the assay mean.</p>
 
 <figure class="cg-figure">
-  <img alt="Stage 1 Prompt and Raw Residual Output Modal in CellGemma Playground" src="media/09_researcher_prompt_modal.png" />
+  <img alt="Stage 1 Prompt and Raw Residual Output Modal in CellGemma Playground" src="https://raw.githubusercontent.com/rabimba/celgemma/main/blog_drafts/media/09_researcher_prompt_modal.png" />
   <figcaption><b>Under the Hood (<code>Inspect Full Prompt &amp; Output</code>):</b> Exact Stage 1 prompt (<code>Drug name: Panobinostat</code>, SMILES, dose, ranked <code>Source:</code> and <code>Mean Global prediction:</code> gene sentences) alongside real emitted residual tokens (<code>+HSP90AA1 -MDM2 +ZSWIM6 ...</code>).</figcaption>
 </figure>
 
@@ -210,13 +230,13 @@
 
 <h2>2. The 12 GB GPU Trap: Per-Layer Embeddings (PLE)</h2>
 
-<p>Let's talk hardware, because “E4B” (4.5B effective parameters) misleads people fast if you inspect <code>config.json</code>.</p>
+<p>Let's talk hardware, because calling E4B a “4.5B effective parameter” model hides an important surprise once you open <code>config.json</code>.</p>
 
-<p>Under the hood, Gemma 4 E4B has <b>42 layers</b>, hybrid 5:1 sliding/full attention (<code>head_dim=256</code> on sliding layers, <code>512</code> on every 6th full-attention layer), 18 KV-shared layers, and <b>Per-Layer Embeddings (PLE)</b>: <code>model.embed_tokens_per_layer</code> with <code>vocab_size_per_layer_input = 282,240</code> and <code>hidden_size_per_layer_input = 256</code>.</p>
+<p>Under the hood, Gemma 4 E4B uses <b>42 decoder layers</b>, a 5:1 mix of sliding attention (<code>head_dim=256</code>) and full attention (<code>head_dim=512</code>), 18 KV-shared layers, and <b>Per-Layer Embeddings (PLE)</b>: <code>model.embed_tokens_per_layer</code> with <code>vocab_size_per_layer_input = 282,240</code> and <code>hidden_size_per_layer_input = 256</code>.</p>
 
-<p>On disk across its three <code>safetensors</code> shards, <code>google/cellgemma-e4b</code> is <b>15.61 GB</b>. And if you blindly call <code>device_map="auto"</code> with 4-bit quantization on a 12 GB laptop GPU (I built and tested this on an <b>RTX 4080 Laptop GPU with 11.99 GiB VRAM</b>), bitsandbytes trips or spills awkwardly because a gigantic embedding lookup table either bloats VRAM or triggers slow layer fragmentation.</p>
+<p>On disk across its three <code>safetensors</code> shards, <code>google/cellgemma-e4b</code> weighs <b>15.61 GB</b>. And if you blindly call <code>device_map="auto"</code> with 4-bit quantization on a 12 GB laptop GPU (I built and tested this on an <b>NVIDIA RTX 4080 Laptop GPU with 11.99 GiB VRAM</b>), bitsandbytes spills unpredictably because a multi-gigabyte embedding lookup table fights compute layers for scarce VRAM.</p>
 
-<p>The fix we wired into <code>cellgemma_core.py</code> is a targeted placement policy called <code>smart-ple</code>:</p>
+<p>The fix inside <a href="https://github.com/rabimba/celgemma/blob/main/cellgemma_core.py" target="_blank"><code>cellgemma_core.py</code></a> is a targeted placement policy called <code>smart-ple</code>:</p>
 
 <pre><code>device_map = {
     "model.embed_tokens": 0,
@@ -229,31 +249,36 @@
     **{f"model.layers.{i}": 0 for i in range(42)},
 }</code></pre>
 
-<p>Notice why this works so cleanly: <code>embed_tokens_per_layer</code> is just a dictionary lookup on input token IDs—minimal compute, massive memory. Keeping that single module in system RAM (<code>GPU modules: 48 · CPU modules: 1 · embed_tokens_per_layer → cpu</code>) while loading the 42 compute layers in 4-bit NF4 on CUDA keeps idle VRAM around <b>3.45 GiB</b> and peak live generation VRAM at <b>9.13 GiB</b>. And if someone <i>does</i> have a 24 GB+ workstation or cloud box, the Studio header lets you flip seamlessly between local GPU and a Bearer-authenticated remote <code>bfloat16</code> server.</p>
+<p>Notice why this works so cleanly: <code>embed_tokens_per_layer</code> is just a dictionary lookup on input token IDs—minimal compute, large memory footprint. Keeping that single module in system RAM (<code>GPU modules: 48 · CPU modules: 1 · embed_tokens_per_layer → cpu</code>) while quantizing the 42 compute layers to 4-bit NF4 on CUDA keeps idle VRAM at <b>3.45 GiB</b> and peak live generation VRAM at <b>9.13 GiB</b>. And if you have a 24 GB+ workstation or remote cluster, the Studio header flips seamlessly between local GPU and a Bearer-authenticated remote <code>bfloat16</code> backend.</p>
 
 <figure class="cg-figure">
-  <img alt="Live GPU Prediction Decomposition and 3D Scatter View" src="media/07_researcher_3d_scatter.png" />
+  <img alt="Live GPU Prediction Decomposition and 3D Scatter View" src="https://raw.githubusercontent.com/rabimba/celgemma/main/blog_drafts/media/07_researcher_3d_scatter.png" />
   <figcaption><b>Real Two-Stage Reconstruction (<code>Panobinostat · 0.5 uM</code>, RTX 4080 Laptop GPU):</b> Left: 26-atom 3D <code>ETKDGv3</code> conformer. Right: Control vs. Predicted scatter and decomposition bars for <code>ZSWIM6</code> (<code>Ctrl +0.585</code>, <code>MeanShift -0.008</code>, <code>Residual +0.307</code> → <code>Predicted +0.884</code>).</figcaption>
 </figure>
 
 <h2>3. Bridging Mouse Models, Lab Matrices, and Custom Assays</h2>
 
-<p>While talking through how real wet-lab scientists would use this, a glaring gap stood out: <b>CellGemma only knows human HGNC symbols (like <code>TP53</code> and <code>IFNG</code>), while biomedical researchers constantly work in mouse models (<code>Trp53</code>, <code>Ifng</code>).</b></p>
+<p>While stress-testing how wet-lab scientists would actually interact with the playground, a glaring gap stood out: <b>CellGemma only speaks human HGNC gene symbols (like <code>TP53</code> and <code>IFNG</code>), while preclinical biologists constantly work in mouse models (<code>Trp53</code>, <code>Ifng</code>).</b></p>
 
-<p>So we compiled an official Jackson Lab Mouse Genome Informatics (MGI) mapping table directly into the backend (<code>18,781</code> strict 1:1 orthologs plus <code>1,399</code> 1:many paralog groups) and added four wet-lab essentials:</p>
+<p>Rather than leaving mouse researchers stuck doing manual CSV symbol renames, we compiled an official Jackson Lab Mouse Genome Informatics (MGI) table directly into the repo (<a href="https://github.com/rabimba/celgemma/blob/main/data/mouse_human_orthologs.json" target="_blank"><code>data/mouse_human_orthologs.json</code></a>: <code>18,781</code> 1:1 orthologs plus <code>1,399</code> 1:many paralog groups) and built four wet-lab controls right into Card 1:</p>
 
 <ul>
-  <li><b>Mouse-to-Human Projection with Transparent Caveats:</b> Upload a mouse CSV/TSV/JSON or multi-cell matrix, choose how to handle 1:many paralogs (<code>skip</code>, <code>first</code>, or <code>split</code> evenly), run inference, and inspect results labeled side-by-side as <code>CALR (Calr)</code>—with an explicit banner noting when you're projecting mouse biology through human decoders.</li>
-  <li><b>Matrix Pseudobulking &amp; Cluster Filtering:</b> Upload a single-cell count matrix with a <code>cell_type</code> or <code>cluster</code> column, filter down to a specific population (e.g., <code>T_cell</code> vs <code>Macrophage</code>), apply library-size normalization (10k / 100k / CPM) + <code>log1p</code>, and aggregate by sum or mean.</li>
-  <li><b>In-Silico Baseline Gene Editor:</b> Want to test a drug on a <i>TP53</i>-null genetic background? Override any gene's baseline expression (e.g., set <code>TP53 = 0.0</code> or overexpress <code>MYC = 6.0</code>) before Stage 1 ranks the input cell sentence.</li>
-  <li><b>In-App Stage 2 Calibrator:</b> Paste or upload 2+ matched Control vs. Perturbed expression pairs from your own assay (or mouse model), and the backend trains a fresh <code>ExpressionDecoder</code> MLP via PyTorch + <code>safetensors</code> and registers it straight into your Assay dropdown.</li>
+  <li><b>Mouse-to-Human Projection with Transparent Caveats:</b> Upload a mouse CSV/TSV/JSON or multi-cell matrix, choose how to resolve 1:many paralogs (<code>skip</code>, <code>first</code>, or <code>split</code> evenly), run inference, and inspect results displaying mouse symbols alongside human targets—paired with a clear warning banner noting that exploratory mouse runs project through human Stage 2 decoders.</li>
+  <li><b>Matrix Pseudobulking &amp; Cluster Filtering:</b> Upload a multi-cell matrix with a <code>cell_type</code>, <code>cluster</code>, or <code>louvain</code> column, filter down to a specific lineage (e.g., <code>T_cell</code> vs <code>Macrophage</code>), apply library-size normalization (10k / 100k / CPM) + <code>log1p</code>, and aggregate by sum or mean.</li>
+  <li><b>In-Silico Baseline Gene Editor:</b> Want to test a drug on a <i>TP53</i>-null genetic background? Set <code>TP53 = 0.0</code> (or overexpress <code>MYC</code>) directly in the starting cell before Stage 1 ranks the input cell sentence.</li>
+  <li><b>In-App Stage 2 Calibrator:</b> Upload or paste 2+ matched Control ↔ Perturbed expression pairs from your own assay or mouse experiment, and the backend trains a new PyTorch <code>ExpressionDecoder</code> MLP (saved as <code>safetensors</code>) and registers it straight into your Assay selector.</li>
 </ul>
+
+<figure class="cg-figure">
+  <img alt="Biologist Mode Mouse MGI Ortholog setup with TP53=0.0 Baseline Override and 500 nM Unit" src="https://raw.githubusercontent.com/rabimba/celgemma/main/blog_drafts/media/03_biologist_mouse_setup.png" />
+  <figcaption><b>Full Biologist Controls:</b> Sample Mouse (<code>MGI→HGNC</code>) cell loaded (<code>1,200</code> orthologs), paralog handling selector, in-silico <code>TP53=0.00</code> baseline knockout chip, <code>500 nM</code> unit selector, and custom target note.</figcaption>
+</figure>
 
 <h2>4. Why One UI Fails Three Audiences (And How We Split It)</h2>
 
-<p>Our first prototype put every slider—<code>Top-p</code>, <code>Repetition Penalty</code>, raw prompt textareas, SMILES inputs, and biology filters—on screen at once. A normal curious user didn't know what a logit penalty had to do with Aspirin, a cell biologist had to scroll past ML debug panes, and a computer scientist couldn't find batch multi-seed evaluation or 282K token diagnostics.</p>
+<p>Our first prototype put every control—<code>Top-p</code>, <code>Repetition Penalty</code>, raw prompt editors, SMILES fields, and bioinformatics filters—on screen simultaneously. A casual user didn't know why <code>Top-p</code> mattered for Panobinostat; a cell biologist had to scroll past ML debug panes; and a computer scientist couldn't find batch multi-seed evaluation or 282K tokenizer diagnostics.</p>
 
-<p>Drawing clean visual cues from Google AI Studio's Perturbation Studio (centered 2-step configuration cards, live ambient canvas, collapsible advanced drawer, and below-the-fold response exploration), we rebuilt the workspace around <b>three genuinely different personas</b> plus an optional <b><code>? Guide</code> sidearm drawer</b>:</p>
+<p>Taking clean visual cues from Google AI Studio's Perturbation Studio—centered 2-step cards, subtle wireframe mesh background, collapsible drawers, and inline LFC bars—we rebuilt the interface around <b>three genuinely distinct persona modes</b> plus an optional <b><code>? Guide</code> sidearm drawer</b>:</p>
 
 <table>
   <thead>
@@ -266,31 +291,33 @@
   <tbody>
     <tr>
       <td><b>Explorer</b></td>
-      <td>Plain-English cards (<i>Pick a Cell</i>, <i>Pick a Treatment</i>, <i>Simulate Cell</i>), curated examples, verdict cards, Cell Map, 3D molecule/network view.</td>
+      <td>Plain-English labels (<i>Pick a Cell</i>, <i>Pick a Treatment</i>, <i>Simulate Cell</i>), curated examples, verdict cards, interactive Cell Map, and 3D molecule/network view.</td>
       <td>“What happens to a cancer or immune cell if I add this drug or mute this gene?”</td>
     </tr>
     <tr>
       <td><b>Biologist</b></td>
-      <td>Unlocks Mouse MGI mode + paralog strategy, cluster pseudobulking, In-Silico Baseline Gene Editor, <code>nM/uM/mM</code> units, custom pathway notes, Dose Sweep, Multi-Cell runs, Compare A/B, and Assay Calibration. Hides ML sampling noise.</td>
+      <td>Unlocks Mouse MGI mode + paralogs, cluster pseudobulking, In-Silico Baseline Gene Editor, <code>nM/uM/mM</code> units, custom biological notes, Dose Sweep, Multi-Cell runs, Compare A/B, and Calibrate Assay. Hides ML sampling noise.</td>
       <td>“How does my specific cell population respond across doses, combinations, or knockout backgrounds?”</td>
     </tr>
     <tr>
       <td><b>Researcher</b></td>
-      <td>Auto-expands sampling controls (including a 1-click <i>Apply Paper Preset T=0.7 / 8192 tokens</i>), exposes <code>Raw &lt;PERTURBATION&gt;</code> blocks, shows full <code>Ctrl / MeanShift / Residual / Pred</code> table columns, 282K tokenizer inspection, Pearson Δ + Top-20/50 DEG evaluation, Multi-Seed Batch Evaluator, Zero-Shot Backbone Sandbox, and standalone Python export.</td>
+      <td>Auto-expands sampling controls (with a 1-click <i>Apply Paper Preset T=0.7 / 8192 tokens</i>), unlocks <code>Raw &lt;PERTURBATION&gt;</code> blocks, adds <code>Ctrl / MeanShift / Residual</code> table columns, 282K tokenizer inspection, Pearson Δ + Top-20/50 DEG evaluation, Multi-Seed Batch Evaluator, Zero-Shot Backbone Sandbox, and standalone Python export.</td>
       <td>“Is Stage 1 beating the Mean-Shift baseline, how stable is it across seeds, and are genes tokenizing cleanly?”</td>
     </tr>
   </tbody>
 </table>
 
 <figure class="cg-figure">
-  <img alt="Animated Screencast Touring Explorer, Biologist, and Researcher Modes in CellGemma Perturbation Studio" src="media/screencast1_personas_tour.gif" />
-  <figcaption><b>Animated Screencast — Three Personas, One Engine:</b> Moving smoothly from <i>Explorer</i> simulation and interactive <i>Cell Map</i> inspection, through <i>Biologist</i> Mouse MGI + baseline knockout customization, into <i>Researcher</i> live GPU residual decomposition. (Source: <code>screencast1_personas_tour.gif</code>)</figcaption>
+  <img alt="Animated Screencast Touring Explorer, Biologist, and Researcher Modes in CellGemma Perturbation Studio" src="https://raw.githubusercontent.com/rabimba/celgemma/main/blog_drafts/media/screencast1_personas_tour.gif" />
+  <figcaption><b>Animated Screencast — Three Personas, One Engine:</b> Moving smoothly from <i>Explorer</i> simulation and interactive <i>Cell Map</i> inspection, through <i>Biologist</i> Mouse MGI + baseline knockout customization, into <i>Researcher</i> live GPU residual decomposition.</figcaption>
 </figure>
 
-<p>And because scientific terminology can still intimidate newcomers without getting in experts' way, the optional <b><code>? Guide</code> drawer</b> stays closed by default—and when opened, adapts its recipes and lets you click <b>Analyze Run</b> for a deterministic, zero-hallucination breakdown grounded directly in the active prediction's top movers, pathways, and caveats.</p>
+<p>And for anyone learning the terminology along the way, the optional <b><code>? Guide</code> sidearm</b> stays hidden until toggled—and once opened, adapts its checklists and 1-click recipes to the active persona while offering an <b>Analyze Run</b> button that generates a deterministic breakdown grounded strictly in the active prediction's top movers, pathways, and caveats.</p>
 
 <div class="cg-callout">
-  <b>What's Next in Part 2:</b> In the companion post, we leave the architecture behind and walk through <b>7 concrete real-world workflows</b> researchers, wet-lab biologists, and explorers are running with CellGemma—from virtual CAR-T surface sensitization and synthetic-lethal combos to mouse-to-human translation and Pearson Δ benchmarking.
+  <b>Get the Code &amp; Continue to Part 2:</b><br />
+  Clone or inspect the full source code (MIT/Apache assets, FastAPI backend, vanilla JS Studio UI, and unit tests) on GitHub: <a href="https://github.com/rabimba/celgemma" target="_blank"><b>github.com/rabimba/celgemma</b></a>.<br />
+  Then read <b>Part 2</b> on <a href="https://blog.rabimba.fyi/" target="_blank"><b>blog.rabimba.fyi</b></a> for <b>7 concrete real-world workflows</b>—complete with a voiced end-to-end walkthrough spanning CAR-T surface sensitization, dose sweeps, epistasis, mouse models, and Pearson Δ benchmarking.
 </div>
 
 </div>
